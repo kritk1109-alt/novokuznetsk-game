@@ -6,7 +6,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Выживание в Новокузнецке — Сетевой Рогалик</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -408,15 +407,14 @@
     var kills = 0;
     var upgradesPicked = 0;
 
-    // Сетевые переменные (PeerJS P2P — работает на любом статическом хостинге без отдельного сервера)
-    var peer = null;
-    var conn = null;
+    // Сетевые переменные (HTTP-реле через /api/...)
     var netMode = 'SOLO'; // 'SOLO', 'HOST' (Алиса), 'GUEST' (Сеня)
     var roomCode = '';
     var guestConnected = false;
     var remoteInput = { moveX: 0, moveY: 0 };
-    var netSyncTimer = 0;
-    var PEER_PREFIX = 'nvkz-toreza-room-';
+    var lobbyPollTimer = null;
+    var syncInFlight = false;
+    var lastGameoverHandled = false;
 
     // Игрок АЛИСА (координаты в мировом пространстве)
     var player = {
@@ -437,7 +435,7 @@
         invulnTimer: 0
     };
 
-    // Друг с усами СЕНЯ (в соло прибегает сам, в сети — управляется вторым игроком постоянно!)
+    // Друг с усами СЕНЯ
     var senya = {
         active: false,
         x: 55,
@@ -621,70 +619,40 @@
 
     var keys = {};
     var touchJoy = { active: false, startX: 0, startY: 0, currX: 0, currY: 0 };
+    var pendingNetFloatingTexts = [];
 
-    // --- НАСТРОЙКА P2P-СОЕДИНЕНИЯ (PEERJS) ---
-    function handlePeerData(msg) {
-        if (!msg || typeof msg !== 'object') return;
+    // --- СЕТЕВОЕ ВЗАИМОДЕЙСТВИЕ ПО HTTPS (/api/...) ---
+    function apiPost(endpoint, payload) {
+        return fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload || {})
+        }).then(function(res) {
+            return res.json().then(function(data) {
+                return { status: res.status, data: data };
+            });
+        });
+    }
 
-        if (msg.type === 'guest_input' && netMode === 'HOST') {
-            remoteInput.moveX = msg.mx || 0;
-            remoteInput.moveY = msg.my || 0;
-            return;
-        }
-
-        if (msg.type === 'start_game' && netMode === 'GUEST') {
-            initGameData('GUEST');
-            return;
-        }
-
-        if (msg.type === 'levelup_pause' && netMode === 'GUEST') {
-            gameState = 'LEVELUP';
-            document.getElementById('levelup-title').textContent = 'Алиса выбирает усиление...';
-            document.getElementById('levelup-subtitle').textContent = 'Подождите пару секунд, идет прокачка команды!';
-            upgradeCardsEl.innerHTML = '';
-            levelupScreen.classList.remove('hidden');
-            return;
-        }
-
-        if (msg.type === 'levelup_resume' && netMode === 'GUEST') {
-            levelupScreen.classList.add('hidden');
-            gameState = 'PLAYING';
-            lastTime = performance.now();
-            rafId = requestAnimationFrame(loop);
-            return;
-        }
-
-        if (msg.type === 'gameover_sync' && netMode === 'GUEST') {
-            survivalTime = msg.time;
-            kills = msg.kills;
-            player.level = msg.lvl;
-            endGame();
-            return;
-        }
-
-        if (msg.type === 'world_state' && netMode === 'GUEST') {
-            applyWorldStateFromHost(msg.state);
+    function stopLobbyPoll() {
+        if (lobbyPollTimer) {
+            clearInterval(lobbyPollTimer);
+            lobbyPollTimer = null;
         }
     }
 
     function createOnlineRoom() {
         var statusEl = document.getElementById('net-status');
-        if (typeof Peer === 'undefined') {
-            statusEl.textContent = '❌ Не загрузился сетевой модуль. Проверь интернет и обнови страницу.';
-            return;
-        }
-        if (peer) {
-            try { peer.destroy(); } catch (e) {}
-            peer = null;
-        }
+        statusEl.textContent = '⏳ Создаём комнату на сервере...';
+        statusEl.style.color = '#ffd166';
 
-        statusEl.textContent = '⏳ Создаём комнату...';
-        var code = Math.floor(1000 + Math.random() * 9000).toString();
-        peer = new Peer(PEER_PREFIX + code);
-
-        peer.on('open', function() {
+        apiPost('/api/create', {}).then(function(res) {
+            if (!res.data || !res.data.ok) {
+                statusEl.textContent = '❌ Сервер вернул ошибку при создании комнаты.';
+                return;
+            }
             netMode = 'HOST';
-            roomCode = code;
+            roomCode = res.data.code;
             statusEl.textContent = '';
             document.getElementById('lobby-controls').classList.add('hidden');
             document.getElementById('start-btn').classList.add('hidden');
@@ -692,41 +660,20 @@
             document.getElementById('created-code-text').textContent = roomCode;
             hudRoomCodeEl.textContent = roomCode;
             roomBadgeEl.classList.remove('hidden');
-        });
 
-        peer.on('connection', function(incomingConn) {
-            if (conn && conn.open) {
-                incomingConn.close();
-                return;
-            }
-            conn = incomingConn;
-            conn.on('open', function() {
-                guestConnected = true;
-                document.getElementById('guest-status-text').innerHTML = '✅ <strong>СЕНЯ ПОДКЛЮЧИЛСЯ!</strong> Можно начинать!';
-                document.getElementById('guest-status-text').style.color = '#80ed99';
-                if (gameState === 'PLAYING') {
-                    senya.active = true;
-                    senya.x = player.x + 50;
-                    senya.y = player.y;
-                    addFloatingText(player.x, player.y - 68, 'СЕНЯ ПОДКЛЮЧИЛСЯ К УЛИЦЕ ТОРЕЗА! 😘❤️', '#ffd166', 4.5, 10, 17);
-                    sendNetMessage({ type: 'start_game' });
-                }
-            });
-            conn.on('data', handlePeerData);
-            conn.on('close', function() {
-                guestConnected = false;
-                if (gameState === 'PLAYING') {
-                    addFloatingText(player.x, player.y - 65, '⚠️ Сеня отключился от игры', '#ffd166', 4.5, 10, 16);
-                }
-            });
-        });
-
-        peer.on('error', function(err) {
-            if (err && err.type === 'unavailable-id') {
-                createOnlineRoom();
-            } else {
-                statusEl.textContent = '❌ Ошибка сети: ' + (err ? err.type : 'сбой подключения');
-            }
+            stopLobbyPoll();
+            lobbyPollTimer = setInterval(function() {
+                if (gameState !== 'START' || netMode !== 'HOST') return;
+                apiPost('/api/host-sync', { code: roomCode, started: false }).then(function(r) {
+                    if (r.data && r.data.guestJoined && !guestConnected) {
+                        guestConnected = true;
+                        document.getElementById('guest-status-text').innerHTML = '✅ <strong>СЕНЯ ПОДКЛЮЧИЛСЯ!</strong> Можно начинать!';
+                        document.getElementById('guest-status-text').style.color = '#80ed99';
+                    }
+                }).catch(function() {});
+            }, 900);
+        }).catch(function() {
+            statusEl.textContent = '❌ Не удалось связаться с сервером. Убедись, что сервер запущен.';
         });
     }
 
@@ -735,54 +682,53 @@
         var code = document.getElementById('room-code-input').value.trim();
         if (code.length < 4) {
             statusEl.textContent = '⚠️ Введи 4-значный код комнаты от Алисы!';
+            statusEl.style.color = '#ffd166';
             return;
-        }
-        if (typeof Peer === 'undefined') {
-            statusEl.textContent = '❌ Не загрузился сетевой модуль. Проверь интернет и обнови страницу.';
-            return;
-        }
-        if (peer) {
-            try { peer.destroy(); } catch (e) {}
-            peer = null;
         }
 
         statusEl.textContent = '⏳ Подключаемся к комнате ' + code + '...';
         statusEl.style.color = '#ffd166';
-        peer = new Peer();
 
-        peer.on('open', function() {
-            conn = peer.connect(PEER_PREFIX + code, { reliable: false });
-            conn.on('open', function() {
-                netMode = 'GUEST';
-                roomCode = code;
-                hudRoomCodeEl.textContent = roomCode;
-                roomBadgeEl.classList.remove('hidden');
-                statusEl.innerHTML = '✅ Вы вошли как <strong>СЕНЯ</strong>! Ждём, когда Алиса запустит игру...';
-                statusEl.style.color = '#80ed99';
-            });
-            conn.on('data', handlePeerData);
-            conn.on('close', function() {
-                if (gameState === 'PLAYING') {
-                    addFloatingText(player.x, player.y - 65, '⚠️ Алиса завершила сессию', '#ef476f', 4.5, 10, 16);
-                }
-            });
-        });
-
-        peer.on('error', function(err) {
-            if (err && err.type === 'peer-unavailable') {
-                statusEl.textContent = '❌ Комната с кодом ' + code + ' не найдена. Проверь цифры!';
-            } else {
-                statusEl.textContent = '❌ Не удалось подключиться: ' + (err ? err.type : 'ошибка сети');
+        apiPost('/api/join', { code: code }).then(function(res) {
+            if (!res.data || !res.data.ok) {
+                statusEl.textContent = '❌ ' + (res.data && res.data.message ? res.data.message : 'Комната не найдена');
+                return;
             }
+            netMode = 'GUEST';
+            roomCode = code;
+            hudRoomCodeEl.textContent = roomCode;
+            roomBadgeEl.classList.remove('hidden');
+            statusEl.innerHTML = '✅ Вы вошли как <strong>СЕНЯ</strong>! Ждём, когда Алиса нажмёт старт...';
+            statusEl.style.color = '#80ed99';
+
+            stopLobbyPoll();
+            lobbyPollTimer = setInterval(function() {
+                if (netMode !== 'GUEST') return;
+                if (gameState === 'START' || gameState === 'GAMEOVER') {
+                    apiPost('/api/guest-sync', { code: roomCode }).then(function(r) {
+                        if (r.data && r.data.ok && r.data.started && !r.data.gameover) {
+                            initGameData('GUEST');
+                        }
+                    }).catch(function() {});
+                }
+            }, 700);
+        }).catch(function() {
+            statusEl.textContent = '❌ Ошибка соединения с сервером.';
         });
     }
 
     function startOnlineGame() {
-        sendNetMessage({ type: 'start_game' });
+        apiPost('/api/host-sync', {
+            code: roomCode,
+            started: true,
+            paused: false,
+            gameover: null
+        }).catch(function() {});
         initGameData('HOST');
     }
 
     function startSoloGame() {
+        stopLobbyPoll();
         netMode = 'SOLO';
         roomBadgeEl.classList.add('hidden');
         initGameData('SOLO');
@@ -798,15 +744,107 @@
         }
     }
 
-    function sendNetMessage(obj) {
-        if (conn && conn.open) {
-            try {
-                conn.send(obj);
-            } catch (e) {}
-        }
-    }
+    // Фоновый цикл обмена данными во время игры (каждые ~75 мс по HTTPS)
+    setInterval(function() {
+        if (netMode === 'SOLO' || syncInFlight) return;
 
-    // Применение снимка состояния мира на экране второго игрока (Сени)
+        if (netMode === 'HOST' && (gameState === 'PLAYING' || gameState === 'LEVELUP')) {
+            syncInFlight = true;
+            var payload = {
+                code: roomCode,
+                started: true,
+                paused: (gameState === 'LEVELUP'),
+                gameover: null,
+                state: {
+                    t: survivalTime,
+                    k: kills,
+                    px: Math.round(player.x),
+                    py: Math.round(player.y),
+                    php: player.hp,
+                    pmhp: player.maxHp,
+                    pxp: player.xp,
+                    pnxp: player.nextXp,
+                    plvl: player.level,
+                    pinv: player.invulnTimer,
+                    sx: Math.round(senya.x),
+                    sy: Math.round(senya.y),
+                    so: skills.orbit,
+                    sa: skills.aura,
+                    oa: orbitAngle,
+                    en: enemies,
+                    pr: projectiles,
+                    sp: spears.map(function(s) { return { x: s.x, y: s.y, angle: s.angle }; }),
+                    sn: snowballs,
+                    tb: thrownBottles,
+                    fz: fireZones,
+                    gm: gems,
+                    le: lightningEffects,
+                    mt: meteors,
+                    ex: explosions,
+                    ft: pendingNetFloatingTexts
+                }
+            };
+            pendingNetFloatingTexts = [];
+
+            apiPost('/api/host-sync', payload).then(function(res) {
+                syncInFlight = false;
+                if (res.data && res.data.ok) {
+                    if (res.data.guestJoined && !guestConnected) {
+                        guestConnected = true;
+                        senya.active = true;
+                        senya.x = player.x + 50;
+                        senya.y = player.y;
+                        addFloatingText(player.x, player.y - 68, 'СЕНЯ ПОДКЛЮЧИЛСЯ К УЛИЦЕ ТОРЕЗА! 😘❤️', '#ffd166', 4.5, 10, 17);
+                    }
+                    if (res.data.guestInput) {
+                        remoteInput.moveX = res.data.guestInput.mx || 0;
+                        remoteInput.moveY = res.data.guestInput.my || 0;
+                    }
+                }
+            }).catch(function() {
+                syncInFlight = false;
+            });
+        } else if (netMode === 'GUEST' && (gameState === 'PLAYING' || gameState === 'LEVELUP')) {
+            syncInFlight = true;
+            var localVec = (gameState === 'PLAYING') ? getLocalMoveVector() : { moveX: 0, moveY: 0 };
+            apiPost('/api/guest-sync', {
+                code: roomCode,
+                input: { mx: localVec.moveX, my: localVec.moveY }
+            }).then(function(res) {
+                syncInFlight = false;
+                if (!res.data || !res.data.ok) return;
+
+                if (res.data.gameover && !lastGameoverHandled) {
+                    lastGameoverHandled = true;
+                    survivalTime = res.data.gameover.time;
+                    kills = res.data.gameover.kills;
+                    player.level = res.data.gameover.lvl;
+                    endGame();
+                    return;
+                }
+
+                if (res.data.paused && gameState === 'PLAYING') {
+                    gameState = 'LEVELUP';
+                    document.getElementById('levelup-title').textContent = 'Алиса выбирает усиление...';
+                    document.getElementById('levelup-subtitle').textContent = 'Подождите пару секунд, идет прокачка команды!';
+                    upgradeCardsEl.innerHTML = '';
+                    levelupScreen.classList.remove('hidden');
+                } else if (!res.data.paused && gameState === 'LEVELUP') {
+                    levelupScreen.classList.add('hidden');
+                    gameState = 'PLAYING';
+                    lastTime = performance.now();
+                    rafId = requestAnimationFrame(loop);
+                }
+
+                if (res.data.state) {
+                    applyWorldStateFromHost(res.data.state);
+                }
+            }).catch(function() {
+                syncInFlight = false;
+            });
+        }
+    }, 75);
+
     function applyWorldStateFromHost(st) {
         survivalTime = st.t;
         kills = st.k;
@@ -1065,10 +1103,9 @@
         updateZoomLabel();
     }
 
-    var pendingNetFloatingTexts = [];
-
     function initGameData(mode) {
         netMode = mode;
+        lastGameoverHandled = false;
         if (rafId) {
             cancelAnimationFrame(rafId);
             rafId = null;
@@ -1198,10 +1235,6 @@
         touchJoy.active = false;
         upgradeCardsEl.innerHTML = '';
 
-        if (netMode === 'HOST') {
-            sendNetMessage({ type: 'levelup_pause' });
-        }
-
         document.getElementById('levelup-title').textContent = 'Новый уровень для Алисы и Сени!';
         document.getElementById('levelup-subtitle').textContent = 'Выберите одно усиление:';
 
@@ -1254,7 +1287,6 @@
 
         if (choices.length === 0) {
             player.hp = Math.min(player.maxHp, player.hp + 40);
-            if (netMode === 'HOST') sendNetMessage({ type: 'levelup_resume' });
             gameState = 'PLAYING';
             lastTime = performance.now();
             rafId = requestAnimationFrame(loop);
@@ -1316,9 +1348,6 @@
             return;
         }
 
-        if (netMode === 'HOST') {
-            sendNetMessage({ type: 'levelup_resume' });
-        }
         gameState = 'PLAYING';
         lastTime = performance.now();
         rafId = requestAnimationFrame(loop);
@@ -1600,13 +1629,8 @@
 
         var localInput = getLocalMoveVector();
 
-        // Если мы Гость (Сеня), отправляем управление Хосту и рисуем мир, пришедший от Хоста
+        // Гость (Сеня) отрисовывает кадр, полученный с сервера от Алисы
         if (netMode === 'GUEST') {
-            netSyncTimer -= dt;
-            if (netSyncTimer <= 0) {
-                netSyncTimer = 0.04;
-                sendNetMessage({ type: 'guest_input', mx: localInput.moveX, my: localInput.moveY });
-            }
             for (var i = floatingTexts.length - 1; i >= 0; i--) {
                 floatingTexts[i].y -= floatingTexts[i].speed * dt;
                 floatingTexts[i].life -= dt;
@@ -1617,7 +1641,7 @@
             return;
         }
 
-        // --- ДАЛЕЕ ЛОГИКА СИМУЛЯЦИИ ДЛЯ SOLO И HOST (АЛИСА) ---
+        // --- СИМУЛЯЦИЯ ДЛЯ SOLO И HOST (АЛИСА) ---
         survivalTime += dt;
 
         if (player.hp < player.maxHp) {
@@ -1962,7 +1986,7 @@
             }
         }
 
-        // Обновление врагов (в сетевой игре враги идут к ближайшему из пары: Алиса или Сеня)
+        // Обновление врагов
         for (var i = enemies.length - 1; i >= 0; i--) {
             var e = enemies[i];
 
@@ -2043,7 +2067,7 @@
             }
         }
 
-        // Сбор кристаллов опыта (собирать могут и Алиса, и Сеня)
+        // Сбор кристаллов опыта
         for (var i = gems.length - 1; i >= 0; i--) {
             var g = gems[i];
             var distA = Math.hypot(player.x - g.x, player.y - g.y);
@@ -2072,46 +2096,6 @@
             floatingTexts[i].y -= floatingTexts[i].speed * dt;
             floatingTexts[i].life -= dt;
             if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
-        }
-
-        // Отправка состояния мира второму игроку (Сене)
-        if (netMode === 'HOST' && guestConnected) {
-            netSyncTimer -= dt;
-            if (netSyncTimer <= 0) {
-                netSyncTimer = 0.05;
-                sendNetMessage({
-                    type: 'world_state',
-                    state: {
-                        t: survivalTime,
-                        k: kills,
-                        px: Math.round(player.x),
-                        py: Math.round(player.y),
-                        php: player.hp,
-                        pmhp: player.maxHp,
-                        pxp: player.xp,
-                        pnxp: player.nextXp,
-                        plvl: player.level,
-                        pinv: player.invulnTimer,
-                        sx: Math.round(senya.x),
-                        sy: Math.round(senya.y),
-                        so: skills.orbit,
-                        sa: skills.aura,
-                        oa: orbitAngle,
-                        en: enemies,
-                        pr: projectiles,
-                        sp: spears.map(function(s) { return { x: s.x, y: s.y, angle: s.angle }; }),
-                        sn: snowballs,
-                        tb: thrownBottles,
-                        fz: fireZones,
-                        gm: gems,
-                        le: lightningEffects,
-                        mt: meteors,
-                        ex: explosions,
-                        ft: pendingNetFloatingTexts
-                    }
-                });
-                pendingNetFloatingTexts = [];
-            }
         }
 
         renderFrame();
@@ -2441,7 +2425,12 @@
         gameState = 'GAMEOVER';
         touchJoy.active = false;
         if (netMode === 'HOST') {
-            sendNetMessage({ type: 'gameover_sync', time: survivalTime, kills: kills, lvl: player.level });
+            apiPost('/api/host-sync', {
+                code: roomCode,
+                started: false,
+                paused: false,
+                gameover: { time: survivalTime, kills: kills, lvl: player.level }
+            }).catch(function() {});
         }
         document.getElementById('final-time').textContent = timerValEl.textContent;
         document.getElementById('final-kills').textContent = kills;
