@@ -1,0 +1,2478 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Выживание в Новокузнецке — Сетевой Рогалик</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #14171a;
+            color: #f0f4f8;
+            font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #22262b;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        /* Верхняя панель интерфейса (HUD) */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+        }
+        #xp-bar-container {
+            width: 100%;
+            height: 14px;
+            background: #1a1e24;
+            border-bottom: 2px solid #353b45;
+            position: relative;
+        }
+        #xp-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #00c6ff, #0072ff);
+            transition: width 0.15s ease-out;
+        }
+        #xp-text {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            font-weight: bold;
+            line-height: 12px;
+            color: #ffffff;
+            text-shadow: 0 1px 2px #000;
+            white-space: nowrap;
+        }
+        #stats-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            font-weight: bold;
+            font-size: 15px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .stat-badge {
+            background: rgba(24, 28, 34, 0.85);
+            border: 1px solid rgba(116, 198, 157, 0.3);
+            padding: 6px 10px;
+            border-radius: 8px;
+        }
+        #room-badge {
+            border-color: #00c6ff;
+            color: #90e0ef;
+        }
+        #timer-val {
+            font-size: 18px;
+            color: #ffd166;
+        }
+        #zoom-btn {
+            pointer-events: auto;
+            background: rgba(24, 28, 34, 0.9);
+            border: 1px solid #ffd166;
+            color: #ffd166;
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        /* Модальные окна */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(18, 21, 26, 0.92);
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 30;
+            overflow-y: auto;
+        }
+        .hidden {
+            display: none !important;
+        }
+        h1 {
+            font-size: clamp(24px, 5vw, 40px);
+            color: #74c69d;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+            text-shadow: 0 0 20px rgba(116, 198, 157, 0.45);
+        }
+        p {
+            color: #d0d7de;
+            max-width: 540px;
+            line-height: 1.5;
+            margin-bottom: 16px;
+            font-size: 15px;
+        }
+        .btn {
+            background: linear-gradient(135deg, #40916c, #2d6a4f);
+            color: #ffffff;
+            border: 1px solid #74c69d;
+            padding: 13px 28px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(64, 145, 108, 0.45);
+            transition: transform 0.15s;
+        }
+        .btn:hover {
+            transform: scale(1.04);
+        }
+        .btn-blue {
+            background: linear-gradient(135deg, #0077b6, #023e8a);
+            border-color: #00b4d8;
+            box-shadow: 0 4px 15px rgba(0, 180, 216, 0.4);
+        }
+        .btn-gold {
+            background: linear-gradient(135deg, #f77f00, #d62828);
+            border-color: #ffd166;
+            box-shadow: 0 4px 15px rgba(247, 127, 0, 0.45);
+        }
+        .lobby-box {
+            background: rgba(35, 40, 48, 0.9);
+            border: 1px solid #3c4452;
+            border-radius: 16px;
+            padding: 18px;
+            max-width: 480px;
+            width: 100%;
+            margin-bottom: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .join-row {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            align-items: center;
+        }
+        .code-input {
+            background: #14171a;
+            border: 2px solid #00b4d8;
+            color: #ffd166;
+            font-size: 20px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            text-align: center;
+            width: 130px;
+            padding: 10px;
+            border-radius: 12px;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        #net-status {
+            font-size: 14px;
+            font-weight: bold;
+            color: #ffd166;
+            min-height: 20px;
+        }
+        .room-code-display {
+            font-size: 32px;
+            font-weight: bold;
+            letter-spacing: 6px;
+            color: #ffd166;
+            background: #14171a;
+            border: 2px dashed #ffd166;
+            padding: 10px 24px;
+            border-radius: 14px;
+            margin: 6px auto;
+        }
+        /* Карточки выбора улучшений при повышении уровня */
+        #upgrade-cards {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            justify-content: center;
+            max-width: 780px;
+            width: 100%;
+            margin-top: 10px;
+        }
+        .card {
+            background: #232830;
+            border: 2px solid #3c4452;
+            border-radius: 14px;
+            padding: 18px 14px;
+            width: 220px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: transform 0.15s, border-color 0.15s, background 0.15s;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            border-color: #ffd166;
+            background: #2c333d;
+        }
+        .card.legendary {
+            border-color: #ff6b35;
+            background: linear-gradient(160deg, #331d1d, #232830);
+            box-shadow: 0 0 18px rgba(255, 107, 53, 0.35);
+        }
+        .card.legendary:hover {
+            border-color: #ffd166;
+            box-shadow: 0 0 24px rgba(255, 209, 102, 0.55);
+        }
+        .card-icon {
+            font-size: 34px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 40px;
+        }
+        .card-title {
+            font-size: 17px;
+            font-weight: bold;
+            color: #ffd166;
+            margin-bottom: 6px;
+        }
+        .card-lvl {
+            font-size: 12px;
+            color: #74c69d;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        .card.legendary .card-lvl {
+            color: #ff8c42;
+        }
+        .card-desc {
+            font-size: 13px;
+            color: #d8e6de;
+            line-height: 1.4;
+        }
+        @media (max-width: 600px) {
+            #stats-row {
+                font-size: 12px;
+                padding: 8px 8px;
+            }
+            .stat-badge {
+                padding: 4px 7px;
+            }
+            #timer-val {
+                font-size: 14px;
+            }
+            .card {
+                width: 100%;
+                max-width: 340px;
+                flex-direction: row;
+                text-align: left;
+                padding: 12px;
+                gap: 12px;
+            }
+            .card-icon {
+                margin-bottom: 0;
+                font-size: 28px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div id="game-wrapper">
+    <div id="hud">
+        <div id="xp-bar-container">
+            <div id="xp-bar-fill"></div>
+            <div id="xp-text">АЛИСА (НОВОКУЗНЕЦК • УЛ. ТОРЕЗА) — УРОВЕНЬ 1 (0 / 9)</div>
+        </div>
+        <div id="stats-row">
+            <div class="stat-badge">👧 ❤️ <span id="hp-val">100 / 100</span></div>
+            <div class="stat-badge" id="timer-val">00:00</div>
+            <div class="stat-badge hidden" id="room-badge">🌐 КОД: <span id="hud-room-code">----</span></div>
+            <button id="zoom-btn" onclick="cycleZoom()">🔍 Обзор</button>
+            <div class="stat-badge">🐾 <span id="kills-val">0</span></div>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Стартовый экран и сетевое лобби -->
+    <div id="start-screen" class="overlay">
+        <h1>Выживание в Новокузнецке</h1>
+        <p>Улица Тореза ждет! Играй в одиночку за <strong>АЛИСУ</strong> или по сети вдвоем: <strong>АЛИСА + СЕНЯ</strong> с усами!</p>
+
+        <div class="lobby-box">
+            <div style="font-weight: bold; color: #90e0ef;">🌐 ИГРА ПО СЕТИ (ДЛЯ ДВОИХ)</div>
+
+            <div id="lobby-controls">
+                <button class="btn btn-blue" style="width: 100%; margin-bottom: 10px;" onclick="createOnlineRoom()">👧 Создать комнату (играть за АЛИСУ)</button>
+                <div class="join-row">
+                    <input type="tel" maxlength="4" id="room-code-input" class="code-input" placeholder="0000">
+                    <button class="btn btn-gold" onclick="joinOnlineRoom()">👨🏻 Войти за СЕНЮ</button>
+                </div>
+            </div>
+
+            <div id="waiting-room" class="hidden">
+                <div style="font-size: 14px; color: #d8e6de;">Передай этот 4-значный код второму игроку:</div>
+                <div class="room-code-display" id="created-code-text">----</div>
+                <div id="guest-status-text" style="font-size: 14px; color: #ffd166; margin: 6px 0;">⏳ Ожидаем подключения Сени...</div>
+                <button class="btn" id="start-online-btn" style="width: 100%; margin-top: 6px;" onclick="startOnlineGame()">Начать игру на ул. Тореза!</button>
+            </div>
+
+            <div id="net-status"></div>
+        </div>
+
+        <button class="btn" id="start-btn" onclick="startSoloGame()">🎮 Играть одному (Алиса + бот Сеня)</button>
+        <p style="font-size: 12px; color: #95b8a4; margin-top: 12px; margin-bottom: 0;">
+            💻 ПК: WASD / Стрелки • 📱 Телефон: палец как джойстик (кнопка 🔍 меняет масштаб)
+        </p>
+    </div>
+
+    <!-- Экран выбора улучшения -->
+    <div id="levelup-screen" class="overlay hidden">
+        <h1 style="color: #ffd166; font-size: 28px;" id="levelup-title">Новый уровень для Алисы!</h1>
+        <p style="margin-bottom: 10px;" id="levelup-subtitle">Выберите одно усиление:</p>
+        <div id="upgrade-cards"></div>
+    </div>
+
+    <!-- Экран поражения -->
+    <div id="gameover-screen" class="overlay hidden">
+        <h1 style="color: #ef476f;">Алиса и Сеня пали в Новокузнецке</h1>
+        <p style="font-size: 18px;">
+            Время выживания: <strong id="final-time" style="color: #ffd166;">00:00</strong><br>
+            Побеждено врагов: <strong id="final-kills" style="color: #74c69d;">0</strong><br>
+            Достигнутый уровень: <strong id="final-lvl" style="color: #00c6ff;">1</strong>
+        </p>
+        <button class="btn" id="restart-btn" onclick="handleRestart()">Играть снова</button>
+    </div>
+</div>
+
+<script>
+    var canvas = document.getElementById('gameCanvas');
+    var ctx = canvas.getContext('2d');
+    var wrapper = document.getElementById('game-wrapper');
+
+    var xpFillEl = document.getElementById('xp-bar-fill');
+    var xpTextEl = document.getElementById('xp-text');
+    var hpValEl = document.getElementById('hp-val');
+    var timerValEl = document.getElementById('timer-val');
+    var killsValEl = document.getElementById('kills-val');
+    var zoomBtnEl = document.getElementById('zoom-btn');
+    var roomBadgeEl = document.getElementById('room-badge');
+    var hudRoomCodeEl = document.getElementById('hud-room-code');
+
+    var startScreen = document.getElementById('start-screen');
+    var levelupScreen = document.getElementById('levelup-screen');
+    var upgradeCardsEl = document.getElementById('upgrade-cards');
+    var gameoverScreen = document.getElementById('gameover-screen');
+
+    var width = 800;
+    var height = 600;
+    var cameraZoom = 1;
+    var manualZoomOverride = null;
+    var gameState = 'START'; // START, PLAYING, LEVELUP, GAMEOVER
+    var lastTime = 0;
+    var rafId = null;
+    var survivalTime = 0;
+    var kills = 0;
+    var upgradesPicked = 0;
+
+    // Сетевые переменные (WebSocket)
+    var ws = null;
+    var netMode = 'SOLO'; // 'SOLO', 'HOST' (Алиса), 'GUEST' (Сеня)
+    var roomCode = '';
+    var guestConnected = false;
+    var remoteInput = { moveX: 0, moveY: 0 };
+    var netSyncTimer = 0;
+
+    // Игрок АЛИСА (координаты в мировом пространстве)
+    var player = {
+        name: 'АЛИСА',
+        x: 0,
+        y: 0,
+        radius: 16,
+        hp: 100,
+        maxHp: 100,
+        regen: 0.8,
+        speed: 225,
+        xp: 0,
+        nextXp: 9,
+        level: 1,
+        pickupRadius: 130,
+        damageMult: 1,
+        cooldownMult: 1,
+        invulnTimer: 0
+    };
+
+    // Друг с усами СЕНЯ (в соло прибегает сам, в сети — управляется вторым игроком постоянно!)
+    var senya = {
+        active: false,
+        x: 55,
+        y: 0,
+        timer: 0,
+        cooldown: 14,
+        attackTimer: 0,
+        healDone: false,
+        loveTimer: 0
+    };
+
+    var skills = {};
+
+    var BELIZNA_SVG = '<svg width="34" height="36" viewBox="0 0 36 40" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect x="13" y="2" width="10" height="5" rx="1.5" fill="#0077b6"/>' +
+        '<path d="M14 7 L22 7 L26 14 L26 35 C26 37 24 38 22 38 L14 38 C12 38 10 37 10 35 L10 14 Z" fill="#f8f9fa" stroke="#adb5bd" stroke-width="1.5"/>' +
+        '<rect x="11" y="18" width="14" height="12" fill="#00b4d8"/>' +
+        '<text x="18" y="26" font-size="6.5" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="Arial">БЕЛИЗНА</text>' +
+        '</svg>';
+
+    var UPGRADE_POOL = [
+        {
+            id: 'meteor',
+            name: 'Папа с Краснодара',
+            icon: '☀️',
+            maxLvl: 5,
+            minPicks: 3,
+            legendary: true,
+            desc: function(lvl) {
+                return lvl === 0
+                    ? 'СУПЕР-ОРУЖИЕ: Папа с Краснодара бьет с неба жаркими солнечными лучами, испепеляющими толпы врагов!'
+                    : 'Увеличивает количество солнечных лучей, радиус ослепляющей вспышки и урон.';
+            }
+        },
+        {
+            id: 'bottle',
+            name: 'СОЛИС АКВАМОРИС ЧЕРНОГО МОРЯ',
+            icon: '🌊',
+            maxLvl: 6,
+            desc: function(lvl) {
+                return lvl === 0
+                    ? 'Бросает флакон СОЛИС АКВАМОРИС ЧЕРНОГО МОРЯ, разливающий целебную морскую волну, обжигающую врагов.'
+                    : 'Бросает на +1 флакон больше, расширяет морскую лужу и усиливает урон.';
+            }
+        },
+        {
+            id: 'spear',
+            name: 'Хомяк НИНА',
+            icon: '🐹',
+            maxLvl: 6,
+            desc: function(lvl) {
+                return lvl === 0
+                    ? 'Запускает летающих боевых хомяков НИНА, пронзающих сразу нескольких зверей насквозь!'
+                    : 'Добавляет +1 летающего хомяка НИНА в залпе и увеличивает пробивной урон.';
+            }
+        },
+        {
+            id: 'snow',
+            name: 'Сибирские морозы',
+            icon: '❄️',
+            maxLvl: 6,
+            desc: function(lvl) {
+                return lvl === 0
+                    ? 'Выпускает ледяной вихрь Сибирских морозов, наносящий урон и замедляющий врагов на 50%.'
+                    : 'Увеличивает количество морозных зарядов, урон и длительность заморозки.';
+            }
+        },
+        {
+            id: 'wand',
+            name: 'Плойка',
+            icon: '💇‍♀️',
+            maxLvl: 6,
+            desc: function(lvl) {
+                return lvl === 0
+                    ? 'Стреляет раскаленными зарядами плойки в ближайшего врага.'
+                    : 'Увеличивает урон и добавляет +1 заряд плойки в залпе.';
+            }
+        },
+        {
+            id: 'orbit',
+            name: 'Коньки',
+            icon: '⛸️',
+            maxLvl: 6,
+            desc: function(lvl) {
+                return lvl === 0
+                    ? 'Создает вращающиеся вокруг Алисы острые коньки, режущие врагов.'
+                    : 'Добавляет еще один конек и ускоряет их вращение.';
+            }
+        },
+        {
+            id: 'aura',
+            name: 'Светодиодная лента',
+            icon: '🌈',
+            maxLvl: 6,
+            desc: function(lvl) {
+                return lvl === 0
+                    ? 'Окружает Алису неоновой светодиодной лентой, обжигающей всех врагов в радиусе.'
+                    : 'Расширяет радиус светодиодной ленты и повышает периодический урон.';
+            }
+        },
+        {
+            id: 'lightning',
+            name: 'Солевая лампа',
+            icon: '🏮',
+            maxLvl: 6,
+            desc: function(lvl) {
+                return lvl === 0
+                    ? 'Солевая лампа бьет разрядами энергии по случайным врагам в Новокузнецке.'
+                    : 'Увеличивает количество разрядов солевой лампы и их мощь.';
+            }
+        },
+        {
+            id: 'might',
+            name: 'МАМИНА СИЛА',
+            icon: BELIZNA_SVG,
+            maxLvl: 5,
+            desc: function() {
+                return 'Бутылка белизны пробуждает МАМИНУ СИЛУ: весь наносимый урон вырастает на +20%.';
+            }
+        },
+        {
+            id: 'haste',
+            name: 'Прокачка в бассейне',
+            icon: '🏊‍♀️',
+            maxLvl: 5,
+            desc: function() {
+                return 'Прокачка в бассейне сокращает перезарядку всех умений на 12%.';
+            }
+        },
+        {
+            id: 'boots',
+            name: 'Скороходы с WB',
+            icon: '👟',
+            maxLvl: 5,
+            desc: function() {
+                return 'Свежие «Скороходы с WB» повышают скорость передвижения по Новокузнецку на +15%.';
+            }
+        },
+        {
+            id: 'magnet',
+            name: 'Скинь на карту плизз',
+            icon: '💳',
+            maxLvl: 5,
+            desc: function() {
+                return '«Скинь на карту плизз» притягивает кристаллы опыта на +40% дальше.';
+            }
+        },
+        {
+            id: 'vitality',
+            name: 'Сходить в больницу',
+            icon: '🏥',
+            maxLvl: 5,
+            desc: function() {
+                return 'Сходить в больницу: +25 к макс. здоровью, лечит 30 HP и усиливает регенерацию.';
+            }
+        }
+    ];
+
+    var enemies = [];
+    var projectiles = [];
+    var spears = [];
+    var snowballs = [];
+    var thrownBottles = [];
+    var fireZones = [];
+    var gems = [];
+    var floatingTexts = [];
+    var lightningEffects = [];
+    var meteors = [];
+    var explosions = [];
+
+    var spawnTimer = 0;
+    var bossSpawnedMinutes = {};
+    var wandTimer = 0;
+    var bottleTimer = 0;
+    var spearTimer = 0;
+    var snowTimer = 0;
+    var auraTimer = 0;
+    var lightningTimer = 0;
+    var meteorTimer = 0;
+    var orbitAngle = 0;
+
+    var keys = {};
+    var touchJoy = { active: false, startX: 0, startY: 0, currX: 0, currY: 0 };
+
+    // --- ПОДКЛЮЧЕНИЕ К WEBSOCKET-СЕРВЕРУ ---
+    function connectSocket(onOpenCallback) {
+        var statusEl = document.getElementById('net-status');
+        if (ws && ws.readyState === 1) {
+            onOpenCallback();
+            return;
+        }
+        if (!window.location.host) {
+            statusEl.textContent = '⚠️ Открой игру по ссылке сервера (http://...), а не локальным файлом!';
+            return;
+        }
+        statusEl.textContent = '⏳ Подключаемся к серверу Новокузнецка...';
+        var proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+        ws = new WebSocket(proto + window.location.host);
+
+        ws.onopen = function() {
+            statusEl.textContent = '';
+            onOpenCallback();
+        };
+
+        ws.onerror = function() {
+            statusEl.textContent = '❌ Ошибка соединения с сервером.';
+        };
+
+        ws.onclose = function() {
+            if (netMode !== 'SOLO' && gameState === 'PLAYING') {
+                addFloatingText(player.x, player.y - 60, '⚠️ Соединение с сервером потеряно', '#ef476f', 4, 10, 16);
+            }
+        };
+
+        ws.onmessage = function(event) {
+            var msg;
+            try {
+                msg = JSON.parse(event.data);
+            } catch (e) {
+                return;
+            }
+
+            if (msg.type === 'error') {
+                statusEl.textContent = '❌ ' + msg.message;
+                return;
+            }
+
+            if (msg.type === 'room_created') {
+                netMode = 'HOST';
+                roomCode = msg.code;
+                document.getElementById('lobby-controls').classList.add('hidden');
+                document.getElementById('start-btn').classList.add('hidden');
+                document.getElementById('waiting-room').classList.remove('hidden');
+                document.getElementById('created-code-text').textContent = roomCode;
+                hudRoomCodeEl.textContent = roomCode;
+                roomBadgeEl.classList.remove('hidden');
+                return;
+            }
+
+            if (msg.type === 'guest_joined') {
+                guestConnected = true;
+                document.getElementById('guest-status-text').innerHTML = '✅ <strong>СЕНЯ ПОДКЛЮЧИЛСЯ!</strong> Можно начинать!';
+                document.getElementById('guest-status-text').style.color = '#80ed99';
+                if (gameState === 'PLAYING') {
+                    senya.active = true;
+                    senya.x = player.x + 50;
+                    senya.y = player.y;
+                    addFloatingText(player.x, player.y - 68, 'СЕНЯ ПОДКЛЮЧИЛСЯ К УЛИЦЕ ТОРЕЗА! 😘❤️', '#ffd166', 4.5, 10, 17);
+                }
+                return;
+            }
+
+            if (msg.type === 'joined_room') {
+                netMode = 'GUEST';
+                roomCode = msg.code;
+                hudRoomCodeEl.textContent = roomCode;
+                roomBadgeEl.classList.remove('hidden');
+                statusEl.innerHTML = '✅ Вы вошли как <strong>СЕНЯ</strong>! Ждём, когда Алиса запустит игру...';
+                statusEl.style.color = '#80ed99';
+                return;
+            }
+
+            if (msg.type === 'peer_left') {
+                addFloatingText(player.x, player.y - 65, '⚠️ ' + msg.message, '#ffd166', 4.5, 10, 16);
+                if (netMode === 'HOST') {
+                    guestConnected = false;
+                }
+                return;
+            }
+
+            // Гость (Сеня) присылает свое направление движения Хосту (Алисе)
+            if (msg.type === 'guest_input' && netMode === 'HOST') {
+                remoteInput.moveX = msg.mx || 0;
+                remoteInput.moveY = msg.my || 0;
+                return;
+            }
+
+            // Хост (Алиса) присылает команду старта или состояние мира Гостю (Сене)
+            if (msg.type === 'start_game' && netMode === 'GUEST') {
+                initGameData('GUEST');
+                return;
+            }
+
+            if (msg.type === 'levelup_pause' && netMode === 'GUEST') {
+                gameState = 'LEVELUP';
+                document.getElementById('levelup-title').textContent = 'Алиса выбирает усиление...';
+                document.getElementById('levelup-subtitle').textContent = 'Подождите пару секунд, идет прокачка команды!';
+                upgradeCardsEl.innerHTML = '';
+                levelupScreen.classList.remove('hidden');
+                return;
+            }
+
+            if (msg.type === 'levelup_resume' && netMode === 'GUEST') {
+                levelupScreen.classList.add('hidden');
+                gameState = 'PLAYING';
+                lastTime = performance.now();
+                rafId = requestAnimationFrame(loop);
+                return;
+            }
+
+            if (msg.type === 'gameover_sync' && netMode === 'GUEST') {
+                survivalTime = msg.time;
+                kills = msg.kills;
+                player.level = msg.lvl;
+                endGame();
+                return;
+            }
+
+            if (msg.type === 'world_state' && netMode === 'GUEST') {
+                applyWorldStateFromHost(msg.state);
+            }
+        };
+    }
+
+    function createOnlineRoom() {
+        connectSocket(function() {
+            ws.send(JSON.stringify({ type: 'create_room' }));
+        });
+    }
+
+    function joinOnlineRoom() {
+        var code = document.getElementById('room-code-input').value.trim();
+        if (code.length < 4) {
+            document.getElementById('net-status').textContent = '⚠️ Введи 4-значный код комнаты от Алисы!';
+            return;
+        }
+        connectSocket(function() {
+            ws.send(JSON.stringify({ type: 'join_room', code: code }));
+        });
+    }
+
+    function startOnlineGame() {
+        if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ type: 'start_game' }));
+        }
+        initGameData('HOST');
+    }
+
+    function startSoloGame() {
+        netMode = 'SOLO';
+        roomBadgeEl.classList.add('hidden');
+        initGameData('SOLO');
+    }
+
+    function handleRestart() {
+        if (netMode === 'HOST') {
+            startOnlineGame();
+        } else if (netMode === 'GUEST') {
+            document.getElementById('restart-btn').textContent = 'Ждём перезапуска от Алисы...';
+        } else {
+            startSoloGame();
+        }
+    }
+
+    function sendNetMessage(obj) {
+        if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify(obj));
+        }
+    }
+
+    // Применение снимка состояния мира на экране второго игрока (Сени)
+    function applyWorldStateFromHost(st) {
+        survivalTime = st.t;
+        kills = st.k;
+        player.x = st.px;
+        player.y = st.py;
+        player.hp = st.php;
+        player.maxHp = st.pmhp;
+        player.xp = st.pxp;
+        player.nextXp = st.pnxp;
+        player.level = st.plvl;
+        player.invulnTimer = st.pinv;
+
+        senya.active = true;
+        senya.x = st.sx;
+        senya.y = st.sy;
+
+        skills.orbit = st.so || 0;
+        skills.aura = st.sa || 0;
+        orbitAngle = st.oa || 0;
+
+        enemies = st.en || [];
+        projectiles = st.pr || [];
+        spears = st.sp || [];
+        snowballs = st.sn || [];
+        thrownBottles = st.tb || [];
+        fireZones = st.fz || [];
+        gems = st.gm || [];
+        lightningEffects = st.le || [];
+        meteors = st.mt || [];
+        explosions = st.ex || [];
+
+        if (st.ft && st.ft.length > 0) {
+            for (var i = 0; i < st.ft.length; i++) {
+                var item = st.ft[i];
+                addFloatingText(item.x, item.y, item.text, item.color, item.life, item.speed, item.fontSize);
+            }
+        }
+        updateHUD();
+    }
+
+    function hashCoords(ix, iy) {
+        var n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453123;
+        return n - Math.floor(n);
+    }
+
+    function drawNovokuznetskTerrain(camCenterX, camCenterY) {
+        var blockSize = 360;
+        var viewW = width / cameraZoom;
+        var viewH = height / cameraZoom;
+        var startCol = Math.floor((camCenterX - viewW / 2) / blockSize) - 1;
+        var endCol = Math.floor((camCenterX + viewW / 2) / blockSize) + 1;
+        var startRow = Math.floor((camCenterY - viewH / 2) / blockSize) - 1;
+        var endRow = Math.floor((camCenterY + viewH / 2) / blockSize) + 1;
+
+        for (var row = startRow; row <= endRow; row++) {
+            for (var col = startCol; col <= endCol; col++) {
+                var bx = col * blockSize;
+                var by = row * blockSize;
+
+                ctx.fillStyle = '#262b31';
+                ctx.fillRect(bx, by, blockSize, blockSize);
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([16, 16]);
+                ctx.beginPath();
+                ctx.moveTo(bx, by + 24);
+                ctx.lineTo(bx + blockSize, by + 24);
+                ctx.moveTo(bx + 24, by);
+                ctx.lineTo(bx + 24, by + blockSize);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                var isTorezaStreet = (Math.abs(row) % 2 === 0);
+                if (isTorezaStreet) {
+                    ctx.strokeStyle = '#ffd166';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(bx, by + 6);
+                    ctx.lineTo(bx + blockSize, by + 6);
+                    ctx.moveTo(bx, by + 42);
+                    ctx.lineTo(bx + blockSize, by + 42);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#6c757d';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(bx, by + 18);
+                    ctx.lineTo(bx + blockSize, by + 18);
+                    ctx.moveTo(bx, by + 30);
+                    ctx.lineTo(bx + blockSize, by + 30);
+                    ctx.stroke();
+
+                    ctx.save();
+                    ctx.font = 'bold 11px Arial, sans-serif';
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('УЛ. ТОРЕЗА', bx + blockSize * 0.5, by + 27);
+                    ctx.restore();
+                }
+
+                var pad = 48;
+                ctx.fillStyle = '#333942';
+                ctx.fillRect(bx + pad, by + pad, blockSize - pad * 2, blockSize - pad * 2);
+                ctx.strokeStyle = '#49525e';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(bx + pad, by + pad, blockSize - pad * 2, blockSize - pad * 2);
+
+                if (isTorezaStreet) {
+                    var signX = bx + pad + 18;
+                    var signY = by + pad - 12;
+                    ctx.fillStyle = '#1d4ed8';
+                    ctx.fillRect(signX, signY, 76, 16);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(signX, signY, 76, 16);
+                    ctx.font = 'bold 10px Arial, sans-serif';
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('ул. Тореза', signX + 38, signY + 11);
+                }
+
+                var h1 = hashCoords(col, row);
+                var h2 = hashCoords(col + 31, row + 17);
+
+                if (h1 < 0.48) {
+                    var hx = bx + 75;
+                    var hy = by + 72;
+                    var hw = 140;
+                    var hh = 90;
+
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.fillRect(hx + 8, hy + 10, hw, hh);
+
+                    ctx.fillStyle = h2 > 0.5 ? '#4a5568' : '#5c5346';
+                    ctx.fillRect(hx, hy, hw, hh);
+                    ctx.strokeStyle = '#2d3748';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(hx, hy, hw, hh);
+
+                    ctx.fillStyle = '#2b303a';
+                    ctx.fillRect(hx + 8, hy + 8, hw - 16, hh - 16);
+
+                    for (var wx = hx + 14; wx < hx + hw - 20; wx += 22) {
+                        var lit = hashCoords(wx, row) > 0.35;
+                        ctx.fillStyle = lit ? '#ffd166' : '#1a202c';
+                        ctx.fillRect(wx, hy + hh - 14, 12, 8);
+                    }
+
+                    var houseNum = (Math.abs(col * 7 + row * 13) % 95) + 1;
+                    ctx.fillStyle = '#1e3a8a';
+                    ctx.fillRect(hx + 6, hy + 10, 66, 13);
+                    ctx.font = 'bold 8px Arial, sans-serif';
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'left';
+                    ctx.fillText('ул. Тореза, ' + houseNum, hx + 9, hy + 19);
+
+                    if (h2 > 0.55) {
+                        ctx.fillStyle = '#7209b7';
+                        ctx.fillRect(hx + 82, hy + 10, 34, 13);
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = 'bold 8px Arial, sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('WB', hx + 99, hy + 19);
+                    }
+                } else if (h1 < 0.78) {
+                    var gx = bx + 75;
+                    var gy = by + 75;
+                    ctx.fillStyle = '#24472b';
+                    ctx.fillRect(gx, gy, 150, 110);
+                    ctx.strokeStyle = '#6c757d';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(gx, gy, 150, 110);
+
+                    ctx.fillStyle = '#8d5524';
+                    ctx.fillRect(gx + 55, gy + 50, 36, 10);
+
+                    ctx.fillStyle = '#2d6a4f';
+                    ctx.beginPath();
+                    ctx.arc(gx + 30, gy + 32, 18, 0, Math.PI * 2);
+                    ctx.arc(gx + 120, gy + 78, 20, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    var px = bx + 150;
+                    var py = by + 140;
+                    ctx.beginPath();
+                    ctx.arc(px, py, 56, 0, Math.PI * 2);
+                    ctx.fillStyle = '#3d4450';
+                    ctx.fill();
+                    ctx.strokeStyle = '#adb5bd';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#e9ecef';
+                    ctx.fillRect(px - 6, py - 26, 12, 32);
+                    ctx.font = 'bold 9px Arial, sans-serif';
+                    ctx.fillStyle = '#ffd166';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('НОВОКУЗНЕЦК', px, py + 18);
+                    ctx.font = 'bold 8px Arial, sans-serif';
+                    ctx.fillStyle = '#90e0ef';
+                    ctx.fillText('УЛ. ТОРЕЗА', px, py + 30);
+                }
+
+                var lx = bx + pad + 10;
+                var ly = by + pad + 10;
+                ctx.beginPath();
+                ctx.arc(lx, ly, 22, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 224, 102, 0.12)';
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(lx, ly, 4, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffd166';
+                ctx.fill();
+            }
+        }
+    }
+
+    function updateZoomLabel() {
+        if (!zoomBtnEl) return;
+        zoomBtnEl.textContent = '🔍 ' + Math.round(cameraZoom * 100) + '%';
+    }
+
+    function cycleZoom() {
+        var levels = [0.55, 0.7, 0.85, 1.0];
+        var next = levels[0];
+        for (var i = 0; i < levels.length; i++) {
+            if (cameraZoom < levels[i] - 0.03) {
+                next = levels[i];
+                break;
+            }
+        }
+        manualZoomOverride = next;
+        cameraZoom = next;
+        updateZoomLabel();
+    }
+
+    function resizeCanvas() {
+        width = wrapper.clientWidth || window.innerWidth || 800;
+        height = wrapper.clientHeight || window.innerHeight || 600;
+        canvas.width = width;
+        canvas.height = height;
+
+        if (manualZoomOverride !== null) {
+            cameraZoom = manualZoomOverride;
+        } else {
+            var minDim = Math.min(width, height);
+            if (minDim < 500) {
+                cameraZoom = 0.62;
+            } else if (minDim < 760) {
+                cameraZoom = 0.78;
+            } else {
+                cameraZoom = 1.0;
+            }
+        }
+        updateZoomLabel();
+    }
+
+    var pendingNetFloatingTexts = [];
+
+    function initGameData(mode) {
+        netMode = mode;
+        if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+        }
+        resizeCanvas();
+        survivalTime = 0;
+        kills = 0;
+        upgradesPicked = 0;
+        enemies = [];
+        projectiles = [];
+        spears = [];
+        snowballs = [];
+        thrownBottles = [];
+        fireZones = [];
+        gems = [];
+        floatingTexts = [];
+        pendingNetFloatingTexts = [];
+        lightningEffects = [];
+        meteors = [];
+        explosions = [];
+        spawnTimer = 0;
+        bossSpawnedMinutes = {};
+        touchJoy.active = false;
+        remoteInput = { moveX: 0, moveY: 0 };
+
+        player.x = 0;
+        player.y = 0;
+        player.maxHp = 100;
+        player.hp = 100;
+        player.regen = 0.8;
+        player.speed = 225;
+        player.xp = 0;
+        player.nextXp = 9;
+        player.level = 1;
+        player.pickupRadius = 130;
+        player.damageMult = 1;
+        player.cooldownMult = 1;
+        player.invulnTimer = 0;
+
+        // В сетевой игре Сеня активен сразу и постоянно с Алисой!
+        senya.active = (netMode !== 'SOLO');
+        senya.x = 55;
+        senya.y = 0;
+        senya.timer = 18;
+        senya.cooldown = 14;
+        senya.attackTimer = 0.2;
+        senya.healDone = false;
+        senya.loveTimer = 0.5;
+
+        skills = {
+            meteor: 0,
+            bottle: 0,
+            spear: 0,
+            snow: 0,
+            wand: 1,
+            orbit: 0,
+            aura: 0,
+            lightning: 0,
+            might: 0,
+            haste: 0,
+            boots: 0,
+            magnet: 0,
+            vitality: 0
+        };
+
+        wandTimer = 0;
+        bottleTimer = 0;
+        spearTimer = 0;
+        snowTimer = 0;
+        auraTimer = 0;
+        lightningTimer = 0;
+        meteorTimer = 0;
+        orbitAngle = 0;
+
+        document.getElementById('restart-btn').textContent = 'Играть снова';
+        updateHUD();
+        startScreen.classList.add('hidden');
+        levelupScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
+
+        gameState = 'PLAYING';
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(loop);
+    }
+
+    function updateHUD() {
+        var pct = Math.min(100, (player.xp / player.nextXp) * 100);
+        xpFillEl.style.width = pct + '%';
+        var roleTag = netMode === 'GUEST' ? 'ВЫ: СЕНЯ 👨🏻' : (netMode === 'HOST' ? 'ВЫ: АЛИСА 👧' : 'АЛИСА');
+        xpTextEl.textContent = roleTag + ' (НОВОКУЗНЕЦК • УЛ. ТОРЕЗА) — УР. ' + player.level + ' (' + Math.floor(player.xp) + ' / ' + player.nextXp + ')';
+        hpValEl.textContent = Math.ceil(player.hp) + ' / ' + player.maxHp;
+        killsValEl.textContent = kills;
+
+        var mins = Math.floor(survivalTime / 60);
+        var secs = Math.floor(survivalTime % 60);
+        timerValEl.textContent = (mins < 10 ? '0' : '') + mins + ':' + (secs < 10 ? '0' : '') + secs;
+    }
+
+    function addFloatingText(x, y, text, color, customLife, customSpeed, customFontSize) {
+        var item = {
+            x: x,
+            y: y,
+            text: text,
+            color: color || '#ffffff',
+            life: customLife || 0.85,
+            speed: customSpeed || 35,
+            fontSize: customFontSize || 13
+        };
+        floatingTexts.push(item);
+        if (netMode === 'HOST') {
+            pendingNetFloatingTexts.push(item);
+        }
+    }
+
+    function gainXp(amount) {
+        player.xp += amount;
+        if (player.xp >= player.nextXp && gameState === 'PLAYING') {
+            player.xp -= player.nextXp;
+            player.level++;
+            player.nextXp = Math.floor(player.nextXp * 1.25 + 5);
+            triggerLevelUp();
+        }
+        updateHUD();
+    }
+
+    function triggerLevelUp() {
+        gameState = 'LEVELUP';
+        touchJoy.active = false;
+        upgradeCardsEl.innerHTML = '';
+
+        if (netMode === 'HOST') {
+            sendNetMessage({ type: 'levelup_pause' });
+        }
+
+        document.getElementById('levelup-title').textContent = 'Новый уровень для Алисы и Сени!';
+        document.getElementById('levelup-subtitle').textContent = 'Выберите одно усиление:';
+
+        var available = [];
+        for (var i = 0; i < UPGRADE_POOL.length; i++) {
+            var item = UPGRADE_POOL[i];
+            if (item.minPicks && upgradesPicked < item.minPicks) {
+                continue;
+            }
+            if ((skills[item.id] || 0) < item.maxLvl) {
+                available.push(item);
+            }
+        }
+
+        for (var i = available.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var temp = available[i];
+            available[i] = available[j];
+            available[j] = temp;
+        }
+
+        var choices = available.slice(0, 3);
+
+        if (upgradesPicked === 0) {
+            var newWeapons = [];
+            for (var n = 0; n < UPGRADE_POOL.length; n++) {
+                if (['spear', 'snow', 'orbit', 'aura', 'lightning', 'bottle'].indexOf(UPGRADE_POOL[n].id) !== -1) {
+                    newWeapons.push(UPGRADE_POOL[n]);
+                }
+            }
+            var hasNew = false;
+            for (var c = 0; c < choices.length; c++) {
+                if (['spear', 'snow', 'orbit', 'aura', 'lightning', 'bottle'].indexOf(choices[c].id) !== -1) hasNew = true;
+            }
+            if (!hasNew && newWeapons.length > 0 && choices.length > 0) {
+                choices[0] = newWeapons[Math.floor(Math.random() * newWeapons.length)];
+            }
+        }
+
+        if (upgradesPicked >= 3 && (skills.meteor || 0) === 0) {
+            var meteorObj = UPGRADE_POOL[0];
+            var hasMeteor = false;
+            for (var c = 0; c < choices.length; c++) {
+                if (choices[c].id === 'meteor') hasMeteor = true;
+            }
+            if (!hasMeteor && choices.length > 0) {
+                choices[0] = meteorObj;
+            }
+        }
+
+        if (choices.length === 0) {
+            player.hp = Math.min(player.maxHp, player.hp + 40);
+            if (netMode === 'HOST') sendNetMessage({ type: 'levelup_resume' });
+            gameState = 'PLAYING';
+            lastTime = performance.now();
+            rafId = requestAnimationFrame(loop);
+            return;
+        }
+
+        for (var i = 0; i < choices.length; i++) {
+            (function(upg) {
+                var currLvl = skills[upg.id] || 0;
+                var card = document.createElement('div');
+                card.className = 'card' + (upg.legendary ? ' legendary' : '');
+                var badgeText = currLvl === 0
+                    ? (upg.legendary ? '☀️ СУПЕР-ОРУЖИЕ' : 'НОВОЕ ОРУЖИЕ / УМЕНИЕ')
+                    : 'Уровень ' + currLvl + ' → ' + (currLvl + 1);
+
+                card.innerHTML =
+                    '<div class="card-icon">' + upg.icon + '</div>' +
+                    '<div>' +
+                        '<div class="card-title">' + upg.name + '</div>' +
+                        '<div class="card-lvl">' + badgeText + '</div>' +
+                        '<div class="card-desc">' + upg.desc(currLvl) + '</div>' +
+                    '</div>';
+                card.onclick = function() {
+                    applyUpgrade(upg.id);
+                };
+                upgradeCardsEl.appendChild(card);
+            })(choices[i]);
+        }
+
+        levelupScreen.classList.remove('hidden');
+    }
+
+    function applyUpgrade(id) {
+        upgradesPicked++;
+        skills[id] = (skills[id] || 0) + 1;
+
+        if (id === 'might') {
+            player.damageMult += 0.2;
+        } else if (id === 'haste') {
+            player.cooldownMult *= 0.88;
+        } else if (id === 'boots') {
+            player.speed *= 1.15;
+        } else if (id === 'magnet') {
+            player.pickupRadius *= 1.4;
+        } else if (id === 'vitality') {
+            player.maxHp += 25;
+            player.hp = Math.min(player.maxHp, player.hp + 30);
+            player.regen += 0.6;
+        }
+
+        levelupScreen.classList.add('hidden');
+        updateHUD();
+
+        if (player.xp >= player.nextXp) {
+            player.xp -= player.nextXp;
+            player.level++;
+            player.nextXp = Math.floor(player.nextXp * 1.25 + 5);
+            triggerLevelUp();
+            return;
+        }
+
+        if (netMode === 'HOST') {
+            sendNetMessage({ type: 'levelup_resume' });
+        }
+        gameState = 'PLAYING';
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(loop);
+    }
+
+    function spawnEnemy(isBoss) {
+        var angle = Math.random() * Math.PI * 2;
+        var dist = Math.max(width / cameraZoom, height / cameraZoom) * 0.55 + 60;
+        var ex = player.x + Math.cos(angle) * dist;
+        var ey = player.y + Math.sin(angle) * dist;
+
+        var minuteFactor = 1 + survivalTime / 60;
+
+        if (isBoss) {
+            enemies.push({
+                x: ex,
+                y: ey,
+                radius: 36,
+                hp: 340 * minuteFactor,
+                maxHp: 340 * minuteFactor,
+                speed: 85,
+                damage: 25,
+                xp: 60,
+                sprite: '🧟‍♀️',
+                bossName: 'СТРАШНАЯ ПОДРУЖКА',
+                ringColor: '#d90429',
+                isBoss: true,
+                slowTimer: 0
+            });
+            addFloatingText(player.x, player.y - 50, '⚠️ СТРАШНАЯ ПОДРУЖКА НА УЛИЦЕ ТОРЕЗА!', '#ffd166', 3.5, 14, 16);
+            return;
+        }
+
+        var roll = Math.random();
+        if (survivalTime > 20 && roll < 0.28) {
+            var fastSprites = ['🦇', '🐍'];
+            enemies.push({
+                x: ex,
+                y: ey,
+                radius: 13,
+                hp: 11 * minuteFactor,
+                maxHp: 11 * minuteFactor,
+                speed: 145,
+                damage: 8,
+                xp: 3,
+                sprite: fastSprites[Math.floor(Math.random() * fastSprites.length)],
+                ringColor: '#f15bb5',
+                isBoss: false,
+                slowTimer: 0
+            });
+        } else if (survivalTime > 45 && roll > 0.76) {
+            enemies.push({
+                x: ex,
+                y: ey,
+                radius: 23,
+                hp: 55 * minuteFactor,
+                maxHp: 55 * minuteFactor,
+                speed: 72,
+                damage: 18,
+                xp: 10,
+                sprite: '🐗',
+                ringColor: '#fb5607',
+                isBoss: false,
+                slowTimer: 0
+            });
+        } else {
+            var commonSprites = ['🐺', '🦊'];
+            enemies.push({
+                x: ex,
+                y: ey,
+                radius: 16,
+                hp: 18 * minuteFactor,
+                maxHp: 18 * minuteFactor,
+                speed: 105,
+                damage: 10,
+                xp: 3,
+                sprite: commonSprites[Math.floor(Math.random() * commonSprites.length)],
+                ringColor: '#74c69d',
+                isBoss: false,
+                slowTimer: 0
+            });
+        }
+    }
+
+    function damageEnemy(enemy, dmg, color) {
+        enemy.hp -= dmg;
+        addFloatingText(enemy.x, enemy.y - enemy.radius, Math.round(dmg), color || '#ffffff');
+    }
+
+    // Логика Сени (в соло — ИИ-помощник; в сети — управляемый вторым игроком напарник)
+    function updateSenya(dt) {
+        if (netMode === 'HOST') {
+            senya.active = true;
+            // Движение Сени по командам второго игрока с телефона/ПК
+            if (remoteInput.moveX !== 0 || remoteInput.moveY !== 0) {
+                var rLen = Math.hypot(remoteInput.moveX, remoteInput.moveY);
+                senya.x += (remoteInput.moveX / rLen) * (player.speed * 1.05) * dt;
+                senya.y += (remoteInput.moveY / rLen) * (player.speed * 1.05) * dt;
+            }
+            // Если Сеня подходит вплотную к Алисе, летят сердечки и поцелуйчики
+            senya.loveTimer -= dt;
+            if (senya.loveTimer <= 0 && Math.hypot(player.x - senya.x, player.y - senya.y) < 95) {
+                senya.loveTimer = 1.8;
+                var loveIcons = ['😘❤️', '💋💕', '💖😘'];
+                addFloatingText((player.x + senya.x) / 2, (player.y + senya.y) / 2 - 22, loveIcons[Math.floor(Math.random() * loveIcons.length)], '#ff758f', 2.0, 14, 16);
+            }
+            // Автоатака Сени по ближайшим врагам
+            senya.attackTimer -= dt;
+            if (senya.attackTimer <= 0 && enemies.length > 0) {
+                senya.attackTimer = Math.max(0.28, 0.55 * player.cooldownMult);
+                var nearestOnline = enemies.slice().sort(function(a, b) {
+                    return Math.hypot(a.x - senya.x, a.y - senya.y) - Math.hypot(b.x - senya.x, b.y - senya.y);
+                })[0];
+                if (nearestOnline && Math.hypot(nearestOnline.x - senya.x, nearestOnline.y - senya.y) < 420) {
+                    var sAngOn = Math.atan2(nearestOnline.y - senya.y, nearestOnline.x - senya.x);
+                    projectiles.push({
+                        x: senya.x,
+                        y: senya.y,
+                        vx: Math.cos(sAngOn) * 460,
+                        vy: Math.sin(sAngOn) * 460,
+                        radius: 7,
+                        damage: (20 + player.level * 4) * player.damageMult,
+                        life: 1.5,
+                        color: '#ffd166'
+                    });
+                }
+            }
+            return;
+        }
+
+        // Одиночный режим (бот Сеня периодически прибегает)
+        if (!senya.active) {
+            senya.cooldown -= dt;
+            if (senya.cooldown <= 0) {
+                senya.active = true;
+                senya.timer = 18;
+                senya.attackTimer = 0.2;
+                senya.healDone = false;
+                senya.loveTimer = 0.1;
+                var spawnAng = Math.random() * Math.PI * 2;
+                senya.x = player.x + Math.cos(spawnAng) * 260;
+                senya.y = player.y + Math.sin(spawnAng) * 260;
+                addFloatingText(player.x, player.y - 68, 'СЕНЯ ПРИБЕЖАЛ НА УЛ. ТОРЕЗА! 😘❤️', '#ffd166', 4.5, 10, 17);
+            }
+            return;
+        }
+
+        senya.timer -= dt;
+        if (senya.timer <= 0) {
+            senya.active = false;
+            senya.cooldown = 20;
+            addFloatingText(player.x, player.y - 64, 'СЕНЯ: Держись, Алиса, я скоро вернусь! 😘❤️', '#90e0ef', 5.0, 10, 17);
+            return;
+        }
+
+        var targetX = player.x + Math.cos(survivalTime * 2) * 55;
+        var targetY = player.y + Math.sin(survivalTime * 2) * 55;
+        var distToTarget = Math.hypot(targetX - senya.x, targetY - senya.y);
+        if (distToTarget > 8) {
+            var ang = Math.atan2(targetY - senya.y, targetX - senya.x);
+            senya.x += Math.cos(ang) * 320 * dt;
+            senya.y += Math.sin(ang) * 320 * dt;
+        }
+
+        if (!senya.healDone && Math.hypot(player.x - senya.x, player.y - senya.y) < 85) {
+            senya.healDone = true;
+            player.hp = Math.min(player.maxHp, player.hp + 15);
+            addFloatingText(player.x, player.y - 84, 'СЕНЯ ПОЛЕЧИЛ АЛИСУ: +15 HP! ❤️', '#80ed99', 4.5, 10, 16);
+        }
+
+        senya.loveTimer -= dt;
+        if (senya.loveTimer <= 0) {
+            senya.loveTimer = 1.4;
+            var loveIconsSolo = ['😘❤️', '💋💕', '💖😘', '❤️💋'];
+            var chosenLove = loveIconsSolo[Math.floor(Math.random() * loveIconsSolo.length)];
+            addFloatingText(
+                (player.x + senya.x) / 2 + (Math.random() - 0.5) * 30,
+                (player.y + senya.y) / 2 - 20,
+                chosenLove,
+                '#ff758f',
+                2.2,
+                16,
+                16
+            );
+        }
+
+        senya.attackTimer -= dt;
+        if (senya.attackTimer <= 0 && enemies.length > 0) {
+            senya.attackTimer = 0.55;
+            var nearest = enemies.slice().sort(function(a, b) {
+                return Math.hypot(a.x - senya.x, a.y - senya.y) - Math.hypot(b.x - senya.x, b.y - senya.y);
+            })[0];
+            if (nearest && Math.hypot(nearest.x - senya.x, nearest.y - senya.y) < 380) {
+                var sAng = Math.atan2(nearest.y - senya.y, nearest.x - senya.x);
+                projectiles.push({
+                    x: senya.x,
+                    y: senya.y,
+                    vx: Math.cos(sAng) * 460,
+                    vy: Math.sin(sAng) * 460,
+                    radius: 7,
+                    damage: (22 + player.level * 4) * player.damageMult,
+                    life: 1.4,
+                    color: '#ffd166'
+                });
+            }
+        }
+    }
+
+    function drawCharacterWithMustache(x, y, emoji, name, isSenya) {
+        ctx.save();
+        ctx.translate(x, y);
+
+        ctx.font = '28px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(emoji, 0, 1);
+
+        if (isSenya) {
+            ctx.fillStyle = '#2b1d0e';
+            ctx.beginPath();
+            ctx.moveTo(0, 3);
+            ctx.quadraticCurveTo(-6, 0, -12, 5);
+            ctx.quadraticCurveTo(-6, 7, 0, 5);
+            ctx.moveTo(0, 3);
+            ctx.quadraticCurveTo(6, 0, 12, 5);
+            ctx.quadraticCurveTo(6, 7, 0, 5);
+            ctx.fill();
+        }
+
+        ctx.font = 'bold 12px Arial, sans-serif';
+        ctx.fillStyle = isSenya ? '#ffd166' : '#ffffff';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.strokeText(name, 0, -24);
+        ctx.fillText(name, 0, -24);
+
+        if (!isSenya && senya.active) {
+            ctx.font = 'bold 15px Arial, sans-serif';
+            ctx.fillStyle = '#ff758f';
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
+            ctx.lineWidth = 4;
+            var banner = 'УРА СЕНЯ!! 😘❤️💋';
+            ctx.strokeText(banner, 0, -42);
+            ctx.fillText(banner, 0, -42);
+        }
+
+        if (isSenya && senya.active) {
+            ctx.font = 'bold 13px Arial, sans-serif';
+            ctx.fillStyle = '#ffd166';
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
+            ctx.lineWidth = 3.5;
+            ctx.strokeText('Я РЯДОМ, АЛИСА! ❤️', 0, -40);
+            ctx.fillText('Я РЯДОМ, АЛИСА! ❤️', 0, -40);
+        }
+
+        ctx.restore();
+    }
+
+    function getLocalMoveVector() {
+        var mx = 0;
+        var my = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+
+        if (touchJoy.active) {
+            var jdx = touchJoy.currX - touchJoy.startX;
+            var jdy = touchJoy.currY - touchJoy.startY;
+            var jdist = Math.hypot(jdx, jdy);
+            if (jdist > 8) {
+                mx = jdx / jdist;
+                my = jdy / jdist;
+            }
+        }
+        return { moveX: mx, moveY: my };
+    }
+
+    function loop(now) {
+        if (gameState !== 'PLAYING') return;
+
+        var dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        var localInput = getLocalMoveVector();
+
+        // Если мы Гость (Сеня), отправляем управление Хосту и рисуем мир, пришедший от Хоста
+        if (netMode === 'GUEST') {
+            netSyncTimer -= dt;
+            if (netSyncTimer <= 0) {
+                netSyncTimer = 0.04;
+                sendNetMessage({ type: 'guest_input', mx: localInput.moveX, my: localInput.moveY });
+            }
+            for (var i = floatingTexts.length - 1; i >= 0; i--) {
+                floatingTexts[i].y -= floatingTexts[i].speed * dt;
+                floatingTexts[i].life -= dt;
+                if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+            }
+            renderFrame();
+            rafId = requestAnimationFrame(loop);
+            return;
+        }
+
+        // --- ДАЛЕЕ ЛОГИКА СИМУЛЯЦИИ ДЛЯ SOLO И HOST (АЛИСА) ---
+        survivalTime += dt;
+
+        if (player.hp < player.maxHp) {
+            player.hp = Math.min(player.maxHp, player.hp + player.regen * dt);
+        }
+        if (player.invulnTimer > 0) {
+            player.invulnTimer -= dt;
+        }
+
+        if (localInput.moveX !== 0 || localInput.moveY !== 0) {
+            var len = Math.hypot(localInput.moveX, localInput.moveY);
+            player.x += (localInput.moveX / len) * player.speed * dt;
+            player.y += (localInput.moveY / len) * player.speed * dt;
+        }
+
+        updateSenya(dt);
+
+        var currentMinute = Math.floor(survivalTime / 60);
+        if (currentMinute >= 1 && !bossSpawnedMinutes[currentMinute]) {
+            bossSpawnedMinutes[currentMinute] = true;
+            spawnEnemy(true);
+        }
+
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+            var count = 2 + Math.floor(survivalTime / 25);
+            for (var c = 0; c < count; c++) {
+                spawnEnemy(false);
+            }
+            spawnTimer = Math.max(0.28, 1.05 - survivalTime * 0.004);
+        }
+
+        // 0. СУПЕР-ОРУЖИЕ: Папа с Краснодара
+        if (skills.meteor > 0) {
+            meteorTimer -= dt;
+            if (meteorTimer <= 0 && enemies.length > 0) {
+                meteorTimer = Math.max(0.85, 2.2 * player.cooldownMult);
+                var meteorCount = 1 + skills.meteor;
+                var blastRadius = 85 + skills.meteor * 16;
+                var blastDmg = (65 + skills.meteor * 30) * player.damageMult;
+
+                for (var m = 0; m < meteorCount; m++) {
+                    var targetEnemy = enemies[Math.floor(Math.random() * enemies.length)];
+                    if (targetEnemy) {
+                        var tx = targetEnemy.x + (Math.random() - 0.5) * 40;
+                        var ty = targetEnemy.y + (Math.random() - 0.5) * 40;
+                        meteors.push({
+                            x: tx + 110,
+                            y: ty - 340,
+                            targetX: tx,
+                            targetY: ty,
+                            delay: m * 0.14,
+                            duration: 0.34,
+                            elapsed: 0,
+                            radius: blastRadius,
+                            damage: blastDmg
+                        });
+                    }
+                }
+            }
+        }
+
+        for (var i = meteors.length - 1; i >= 0; i--) {
+            var mt = meteors[i];
+            if (mt.delay > 0) {
+                mt.delay -= dt;
+                continue;
+            }
+            mt.elapsed += dt;
+            if (mt.elapsed >= mt.duration) {
+                explosions.push({
+                    x: mt.targetX,
+                    y: mt.targetY,
+                    startX: mt.x,
+                    startY: mt.y,
+                    maxRadius: mt.radius,
+                    life: 0.36,
+                    maxLife: 0.36
+                });
+                for (var j = 0; j < enemies.length; j++) {
+                    var e = enemies[j];
+                    if (Math.hypot(e.x - mt.targetX, e.y - mt.targetY) <= mt.radius + e.radius) {
+                        damageEnemy(e, mt.damage, '#ffd166');
+                    }
+                }
+                meteors.splice(i, 1);
+            }
+        }
+
+        for (var i = explosions.length - 1; i >= 0; i--) {
+            explosions[i].life -= dt;
+            if (explosions[i].life <= 0) {
+                explosions.splice(i, 1);
+            }
+        }
+
+        // СОЛИС АКВАМОРИС ЧЕРНОГО МОРЯ
+        if (skills.bottle > 0) {
+            bottleTimer -= dt;
+            if (bottleTimer <= 0 && enemies.length > 0) {
+                bottleTimer = Math.max(0.7, 1.8 * player.cooldownMult);
+                var bottleCount = skills.bottle;
+                var poolRadius = 48 + skills.bottle * 8;
+                var tickDmg = (10 + skills.bottle * 5) * player.damageMult;
+
+                for (var b = 0; b < bottleCount; b++) {
+                    var targetB = enemies[Math.floor(Math.random() * enemies.length)];
+                    if (targetB) {
+                        thrownBottles.push({
+                            startX: player.x,
+                            startY: player.y,
+                            targetX: targetB.x + (Math.random() - 0.5) * 30,
+                            targetY: targetB.y + (Math.random() - 0.5) * 30,
+                            elapsed: 0,
+                            duration: 0.45,
+                            rotation: 0,
+                            radius: poolRadius,
+                            damage: tickDmg
+                        });
+                    }
+                }
+            }
+        }
+
+        for (var i = thrownBottles.length - 1; i >= 0; i--) {
+            var tb = thrownBottles[i];
+            tb.elapsed += dt;
+            tb.rotation += 14 * dt;
+            if (tb.elapsed >= tb.duration) {
+                fireZones.push({
+                    x: tb.targetX,
+                    y: tb.targetY,
+                    radius: tb.radius,
+                    damage: tb.damage,
+                    life: 3.2,
+                    tickTimer: 0
+                });
+                thrownBottles.splice(i, 1);
+            }
+        }
+
+        for (var i = fireZones.length - 1; i >= 0; i--) {
+            var fz = fireZones[i];
+            fz.life -= dt;
+            fz.tickTimer -= dt;
+            if (fz.tickTimer <= 0) {
+                fz.tickTimer = 0.35;
+                for (var j = 0; j < enemies.length; j++) {
+                    var e = enemies[j];
+                    if (Math.hypot(e.x - fz.x, e.y - fz.y) <= fz.radius + e.radius) {
+                        damageEnemy(e, fz.damage, '#00b4d8');
+                    }
+                }
+            }
+            if (fz.life <= 0) {
+                fireZones.splice(i, 1);
+            }
+        }
+
+        // Летающие Хомяки НИНА
+        if (skills.spear > 0) {
+            spearTimer -= dt;
+            if (spearTimer <= 0 && enemies.length > 0) {
+                spearTimer = Math.max(0.55, 1.45 * player.cooldownMult);
+                var sortedS = enemies.slice().sort(function(a, b) {
+                    return Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y);
+                });
+                var spearCount = skills.spear;
+                for (var sp = 0; sp < spearCount; sp++) {
+                    var tSp = sortedS[sp % sortedS.length];
+                    var baseAng = Math.atan2(tSp.y - player.y, tSp.x - player.x) + (sp > 0 ? (Math.random() - 0.5) * 0.3 : 0);
+                    spears.push({
+                        x: player.x,
+                        y: player.y,
+                        vx: Math.cos(baseAng) * 260,
+                        vy: Math.sin(baseAng) * 260,
+                        angle: baseAng,
+                        damage: (24 + skills.spear * 9) * player.damageMult,
+                        pierce: 2 + skills.spear,
+                        hitIds: [],
+                        life: 2.5
+                    });
+                }
+            }
+        }
+
+        for (var i = spears.length - 1; i >= 0; i--) {
+            var sObj = spears[i];
+            sObj.x += sObj.vx * dt;
+            sObj.y += sObj.vy * dt;
+            sObj.life -= dt;
+            if (sObj.life <= 0 || sObj.pierce <= 0) {
+                spears.splice(i, 1);
+                continue;
+            }
+            for (var j = 0; j < enemies.length; j++) {
+                var e = enemies[j];
+                if (sObj.hitIds.indexOf(e) === -1 && Math.hypot(e.x - sObj.x, e.y - sObj.y) < e.radius + 15) {
+                    sObj.hitIds.push(e);
+                    sObj.pierce--;
+                    damageEnemy(e, sObj.damage, '#f4a261');
+                    if (sObj.pierce <= 0) break;
+                }
+            }
+        }
+
+        // Сибирские морозы
+        if (skills.snow > 0) {
+            snowTimer -= dt;
+            if (snowTimer <= 0 && enemies.length > 0) {
+                snowTimer = Math.max(0.55, 1.5 * player.cooldownMult);
+                var nearest = enemies.slice().sort(function(a, b) {
+                    return Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y);
+                })[0];
+                var centerAng = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+                var snowCount = 2 + skills.snow;
+                var spread = 0.22;
+
+                for (var sn = 0; sn < snowCount; sn++) {
+                    var offset = (sn - (snowCount - 1) / 2) * spread;
+                    var angSn = centerAng + offset;
+                    snowballs.push({
+                        x: player.x,
+                        y: player.y,
+                        vx: Math.cos(angSn) * 340,
+                        vy: Math.sin(angSn) * 340,
+                        radius: 8,
+                        damage: (12 + skills.snow * 5) * player.damageMult,
+                        slowTime: 2.2 + skills.snow * 0.4,
+                        life: 1.5
+                    });
+                }
+            }
+        }
+
+        for (var i = snowballs.length - 1; i >= 0; i--) {
+            var sb = snowballs[i];
+            sb.x += sb.vx * dt;
+            sb.y += sb.vy * dt;
+            sb.life -= dt;
+            if (sb.life <= 0) {
+                snowballs.splice(i, 1);
+                continue;
+            }
+            for (var j = 0; j < enemies.length; j++) {
+                var e = enemies[j];
+                if (Math.hypot(e.x - sb.x, e.y - sb.y) < e.radius + sb.radius) {
+                    damageEnemy(e, sb.damage, '#90e0ef');
+                    e.slowTimer = Math.max(e.slowTimer || 0, sb.slowTime);
+                    snowballs.splice(i, 1);
+                    break;
+                }
+            }
+        }
+
+        // 1. Плойка
+        if (skills.wand > 0) {
+            wandTimer -= dt;
+            if (wandTimer <= 0 && enemies.length > 0) {
+                wandTimer = Math.max(0.22, 0.8 * player.cooldownMult);
+                var sorted = enemies.slice().sort(function(a, b) {
+                    return Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y);
+                });
+                var shotCount = skills.wand;
+                for (var s = 0; s < shotCount; s++) {
+                    var target = sorted[s % sorted.length];
+                    var ang = Math.atan2(target.y - player.y, target.x - player.x) + (s > 0 ? (Math.random() - 0.5) * 0.25 : 0);
+                    projectiles.push({
+                        x: player.x,
+                        y: player.y,
+                        vx: Math.cos(ang) * 420,
+                        vy: Math.sin(ang) * 420,
+                        radius: 6,
+                        damage: (15 + skills.wand * 5) * player.damageMult,
+                        life: 1.6,
+                        color: '#ff4d6d'
+                    });
+                }
+            }
+        }
+
+        // 2. Коньки
+        if (skills.orbit > 0) {
+            orbitAngle += (2.5 + skills.orbit * 0.35) * dt;
+        }
+        var orbitOrbs = getOrbitOrbs();
+
+        // 3. Светодиодная лента
+        var auraRadius = skills.aura > 0 ? (70 + skills.aura * 22) : 0;
+        if (skills.aura > 0) {
+            auraTimer -= dt;
+            if (auraTimer <= 0) {
+                auraTimer = Math.max(0.25, 0.6 * player.cooldownMult);
+                var auraDmg = (7 + skills.aura * 5) * player.damageMult;
+                for (var i = 0; i < enemies.length; i++) {
+                    var e = enemies[i];
+                    if (Math.hypot(e.x - player.x, e.y - player.y) <= auraRadius + e.radius) {
+                        damageEnemy(e, auraDmg, '#c77dff');
+                    }
+                }
+            }
+        }
+
+        // 4. Солевая лампа
+        if (skills.lightning > 0) {
+            lightningTimer -= dt;
+            if (lightningTimer <= 0 && enemies.length > 0) {
+                lightningTimer = Math.max(0.6, 2.1 * player.cooldownMult);
+                var strikes = skills.lightning;
+                var lDmg = (26 + skills.lightning * 12) * player.damageMult;
+                for (var k = 0; k < strikes; k++) {
+                    var randEnemy = enemies[Math.floor(Math.random() * enemies.length)];
+                    if (randEnemy) {
+                        damageEnemy(randEnemy, lDmg, '#ffb703');
+                        lightningEffects.push({
+                            x: randEnemy.x,
+                            y: randEnemy.y,
+                            life: 0.22
+                        });
+                    }
+                }
+            }
+        }
+
+        // Обновление снарядов
+        for (var i = projectiles.length - 1; i >= 0; i--) {
+            var p = projectiles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) {
+                projectiles.splice(i, 1);
+                continue;
+            }
+            for (var j = 0; j < enemies.length; j++) {
+                var e = enemies[j];
+                if (Math.hypot(e.x - p.x, e.y - p.y) < e.radius + p.radius) {
+                    damageEnemy(e, p.damage, p.color);
+                    projectiles.splice(i, 1);
+                    break;
+                }
+            }
+        }
+
+        // Обновление врагов (в сетевой игре враги идут к ближайшему из пары: Алиса или Сеня)
+        for (var i = enemies.length - 1; i >= 0; i--) {
+            var e = enemies[i];
+
+            if (e.slowTimer > 0) {
+                e.slowTimer -= dt;
+            }
+
+            for (var o = 0; o < orbitOrbs.length; o++) {
+                var orb = orbitOrbs[o];
+                if (Math.hypot(e.x - orb.x, e.y - orb.y) < e.radius + orb.radius) {
+                    if (!e.orbHitCooldown || e.orbHitCooldown <= 0) {
+                        damageEnemy(e, (14 + skills.orbit * 6) * player.damageMult, '#90e0ef');
+                        e.orbHitCooldown = 0.35;
+                    }
+                }
+            }
+            if (e.orbHitCooldown > 0) e.orbHitCooldown -= dt;
+
+            if (e.hp <= 0) {
+                kills++;
+                gems.push({
+                    x: e.x,
+                    y: e.y,
+                    xp: e.xp,
+                    color: e.isBoss ? '#ff006e' : (e.xp >= 10 ? '#ffd166' : '#00bbf9')
+                });
+                enemies.splice(i, 1);
+                continue;
+            }
+
+            var targetChaserX = player.x;
+            var targetChaserY = player.y;
+            if (netMode === 'HOST' && senya.active) {
+                var dAlice = Math.hypot(player.x - e.x, player.y - e.y);
+                var dSenya = Math.hypot(senya.x - e.x, senya.y - e.y);
+                if (dSenya < dAlice) {
+                    targetChaserX = senya.x;
+                    targetChaserY = senya.y;
+                }
+            }
+
+            var moveSpd = e.slowTimer > 0 ? e.speed * 0.45 : e.speed;
+            var ang = Math.atan2(targetChaserY - e.y, targetChaserX - e.x);
+            e.x += Math.cos(ang) * moveSpd * dt;
+            e.y += Math.sin(ang) * moveSpd * dt;
+
+            for (var j = i - 1; j >= 0; j--) {
+                var other = enemies[j];
+                var dx = e.x - other.x;
+                var dy = e.y - other.y;
+                var dist = Math.hypot(dx, dy);
+                var minDist = e.radius + other.radius;
+                if (dist > 0 && dist < minDist) {
+                    var push = (minDist - dist) * 0.5;
+                    e.x += (dx / dist) * push;
+                    e.y += (dy / dist) * push;
+                    other.x -= (dx / dist) * push;
+                    other.y -= (dy / dist) * push;
+                }
+            }
+
+            var hitAlice = Math.hypot(e.x - player.x, e.y - player.y) < e.radius + player.radius;
+            var hitSenya = (netMode === 'HOST' && senya.active) && (Math.hypot(e.x - senya.x, e.y - senya.y) < e.radius + player.radius);
+            if (hitAlice || hitSenya) {
+                if (player.invulnTimer <= 0) {
+                    player.hp -= e.damage;
+                    player.invulnTimer = 0.45;
+                    var hitX = hitAlice ? player.x : senya.x;
+                    var hitY = hitAlice ? player.y : senya.y;
+                    addFloatingText(hitX, hitY - 25, '-' + e.damage, '#ef476f');
+                    if (player.hp <= 0) {
+                        player.hp = 0;
+                        updateHUD();
+                        endGame();
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Сбор кристаллов опыта (собирать могут и Алиса, и Сеня)
+        for (var i = gems.length - 1; i >= 0; i--) {
+            var g = gems[i];
+            var distA = Math.hypot(player.x - g.x, player.y - g.y);
+            var distS = (netMode === 'HOST' && senya.active) ? Math.hypot(senya.x - g.x, senya.y - g.y) : 99999;
+
+            if (distA < player.pickupRadius || distS < player.pickupRadius) {
+                var pullToX = distS < distA ? senya.x : player.x;
+                var pullToY = distS < distA ? senya.y : player.y;
+                var pullAng = Math.atan2(pullToY - g.y, pullToX - g.x);
+                g.x += Math.cos(pullAng) * 460 * dt;
+                g.y += Math.sin(pullAng) * 460 * dt;
+            }
+            if (distA < player.radius + 14 || distS < player.radius + 14) {
+                var xpGain = g.xp;
+                gems.splice(i, 1);
+                gainXp(xpGain);
+                if (gameState !== 'PLAYING') break;
+            }
+        }
+
+        for (var i = lightningEffects.length - 1; i >= 0; i--) {
+            lightningEffects[i].life -= dt;
+            if (lightningEffects[i].life <= 0) lightningEffects.splice(i, 1);
+        }
+        for (var i = floatingTexts.length - 1; i >= 0; i--) {
+            floatingTexts[i].y -= floatingTexts[i].speed * dt;
+            floatingTexts[i].life -= dt;
+            if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        // Отправка состояния мира второму игроку (Сене)
+        if (netMode === 'HOST' && guestConnected) {
+            netSyncTimer -= dt;
+            if (netSyncTimer <= 0) {
+                netSyncTimer = 0.05;
+                sendNetMessage({
+                    type: 'world_state',
+                    state: {
+                        t: survivalTime,
+                        k: kills,
+                        px: Math.round(player.x),
+                        py: Math.round(player.y),
+                        php: player.hp,
+                        pmhp: player.maxHp,
+                        pxp: player.xp,
+                        pnxp: player.nextXp,
+                        plvl: player.level,
+                        pinv: player.invulnTimer,
+                        sx: Math.round(senya.x),
+                        sy: Math.round(senya.y),
+                        so: skills.orbit,
+                        sa: skills.aura,
+                        oa: orbitAngle,
+                        en: enemies,
+                        pr: projectiles,
+                        sp: spears.map(function(s) { return { x: s.x, y: s.y, angle: s.angle }; }),
+                        sn: snowballs,
+                        tb: thrownBottles,
+                        fz: fireZones,
+                        gm: gems,
+                        le: lightningEffects,
+                        mt: meteors,
+                        ex: explosions,
+                        ft: pendingNetFloatingTexts
+                    }
+                });
+                pendingNetFloatingTexts = [];
+            }
+        }
+
+        renderFrame();
+        updateHUD();
+        if (gameState === 'PLAYING') {
+            rafId = requestAnimationFrame(loop);
+        }
+    }
+
+    function getOrbitOrbs() {
+        var list = [];
+        if (skills.orbit > 0) {
+            var orbCount = 1 + skills.orbit;
+            var orbitRadius = 68 + skills.orbit * 6;
+            for (var o = 0; o < orbCount; o++) {
+                var a = orbitAngle + (o * Math.PI * 2) / orbCount;
+                list.push({
+                    x: player.x + Math.cos(a) * orbitRadius,
+                    y: player.y + Math.sin(a) * orbitRadius,
+                    radius: 12
+                });
+            }
+        }
+        return list;
+    }
+
+    function renderFrame() {
+        ctx.clearRect(0, 0, width, height);
+
+        // В сетевой игре камера у Сени центрируется на Сене, а у Алисы — на Алисе!
+        var camCenterX = (netMode === 'GUEST') ? senya.x : player.x;
+        var camCenterY = (netMode === 'GUEST') ? senya.y : player.y;
+
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(cameraZoom, cameraZoom);
+        ctx.translate(-camCenterX, -camCenterY);
+
+        drawNovokuznetskTerrain(camCenterX, camCenterY);
+
+        for (var i = 0; i < fireZones.length; i++) {
+            var fz = fireZones[i];
+            var alpha = Math.min(1, fz.life / 0.8);
+            ctx.beginPath();
+            ctx.arc(fz.x, fz.y, fz.radius, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0, 180, 216, ' + (alpha * 0.35) + ')';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = 'rgba(144, 224, 239, ' + (alpha * 0.85) + ')';
+            ctx.stroke();
+
+            ctx.font = '18px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🌊', fz.x, fz.y);
+            if (fz.radius > 54) {
+                ctx.fillText('🌊', fz.x - fz.radius * 0.45, fz.y + 8);
+                ctx.fillText('🌊', fz.x + fz.radius * 0.45, fz.y - 6);
+            }
+        }
+
+        var auraRadius = skills.aura > 0 ? (70 + skills.aura * 22) : 0;
+        if (auraRadius > 0) {
+            var hue = (survivalTime * 180) % 360;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, auraRadius, 0, Math.PI * 2);
+            ctx.fillStyle = 'hsla(' + hue + ', 90%, 60%, 0.14)';
+            ctx.fill();
+            ctx.strokeStyle = 'hsl(' + hue + ', 95%, 65%)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([8, 6]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        for (var i = 0; i < explosions.length; i++) {
+            var ex = explosions[i];
+            var ratio = 1 - ex.life / ex.maxLife;
+            var alpha = ex.life / ex.maxLife;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(ex.startX - 24, ex.startY);
+            ctx.lineTo(ex.startX + 24, ex.startY);
+            ctx.lineTo(ex.x + ex.maxRadius * 0.55, ex.y);
+            ctx.lineTo(ex.x - ex.maxRadius * 0.55, ex.y);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(255, 224, 102, ' + (alpha * 0.42) + ')';
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(255, 243, 176, ' + (alpha * 0.9) + ')';
+            ctx.lineWidth = 8 * alpha;
+            ctx.beginPath();
+            ctx.moveTo(ex.startX, ex.startY);
+            ctx.lineTo(ex.x, ex.y);
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.beginPath();
+            ctx.arc(ex.x, ex.y, ex.maxRadius * (0.4 + ratio * 0.6), 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 195, 0, ' + (alpha * 0.45) + ')';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(255, 243, 176, ' + alpha + ')';
+            ctx.stroke();
+        }
+
+        for (var i = 0; i < gems.length; i++) {
+            var g = gems[i];
+            ctx.fillStyle = g.color;
+            ctx.beginPath();
+            ctx.moveTo(g.x, g.y - 6);
+            ctx.lineTo(g.x + 5, g.y);
+            ctx.lineTo(g.x, g.y + 6);
+            ctx.lineTo(g.x - 5, g.y);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+
+            ctx.beginPath();
+            ctx.ellipse(e.x, e.y + e.radius * 0.7, e.radius * 0.85, e.radius * 0.4, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+            ctx.fillStyle = e.slowTimer > 0
+                ? 'rgba(0, 180, 216, 0.45)'
+                : (e.isBoss ? 'rgba(217, 4, 41, 0.35)' : 'rgba(15, 25, 18, 0.5)');
+            ctx.fill();
+            ctx.lineWidth = e.isBoss ? 3 : 1.5;
+            ctx.strokeStyle = e.slowTimer > 0 ? '#90e0ef' : e.ringColor;
+            ctx.stroke();
+
+            ctx.save();
+            ctx.translate(e.x, e.y);
+            if (player.x > e.x) {
+                ctx.scale(-1, 1);
+            }
+            var fontSize = Math.round(e.radius * 1.75);
+            ctx.font = fontSize + 'px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+            ctx.fillText(e.sprite, 0, 2);
+            ctx.restore();
+
+            if (e.isBoss) {
+                var bw = 80;
+                ctx.fillStyle = '#000';
+                ctx.fillRect(e.x - bw / 2, e.y - e.radius - 14, bw, 7);
+                ctx.fillStyle = '#ff006e';
+                ctx.fillRect(e.x - bw / 2, e.y - e.radius - 14, bw * Math.max(0, e.hp / e.maxHp), 7);
+
+                ctx.font = 'bold 12px Arial, sans-serif';
+                ctx.fillStyle = '#ffccd5';
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+                ctx.lineWidth = 3;
+                var bTitle = e.bossName || 'СТРАШНАЯ ПОДРУЖКА';
+                ctx.strokeText(bTitle, e.x, e.y - e.radius - 24);
+                ctx.fillText(bTitle, e.x, e.y - e.radius - 24);
+            }
+        }
+
+        if (senya.active) {
+            ctx.beginPath();
+            ctx.arc(senya.x, senya.y, 17, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 209, 102, 0.35)';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffd166';
+            ctx.stroke();
+
+            drawCharacterWithMustache(senya.x, senya.y, '👨🏻', 'СЕНЯ', true);
+        }
+
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius + 2, 0, Math.PI * 2);
+        ctx.fillStyle = player.invulnTimer > 0 ? 'rgba(255, 204, 213, 0.6)' : 'rgba(255, 117, 143, 0.35)';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        drawCharacterWithMustache(player.x, player.y, '👧', 'АЛИСА', false);
+
+        var orbitOrbs = getOrbitOrbs();
+        ctx.font = '20px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (var o = 0; o < orbitOrbs.length; o++) {
+            var orb = orbitOrbs[o];
+            ctx.fillText('⛸️', orb.x, orb.y);
+        }
+
+        for (var i = 0; i < thrownBottles.length; i++) {
+            var tb = thrownBottles[i];
+            var t = tb.elapsed / tb.duration;
+            var bx = tb.startX + (tb.targetX - tb.startX) * t;
+            var by = tb.startY + (tb.targetY - tb.startY) * t - Math.sin(t * Math.PI) * 65;
+
+            ctx.save();
+            ctx.translate(bx, by);
+            ctx.rotate(tb.rotation);
+            ctx.font = '22px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+            ctx.fillText('🧴', 0, 0);
+            ctx.restore();
+        }
+
+        for (var i = 0; i < spears.length; i++) {
+            var sObj = spears[i];
+            ctx.save();
+            ctx.translate(sObj.x, sObj.y);
+
+            ctx.strokeStyle = 'rgba(255, 209, 102, 0.65)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-Math.cos(sObj.angle) * 24, -Math.sin(sObj.angle) * 24);
+            ctx.lineTo(0, 0);
+            ctx.stroke();
+
+            if (Math.cos(sObj.angle) > 0) {
+                ctx.scale(-1, 1);
+            }
+            ctx.font = '22px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🐹', 0, 0);
+            ctx.restore();
+
+            ctx.font = 'bold 10px Arial, sans-serif';
+            ctx.fillStyle = '#ffd166';
+            ctx.textAlign = 'center';
+            ctx.fillText('НИНА', sObj.x, sObj.y - 14);
+        }
+
+        for (var i = 0; i < snowballs.length; i++) {
+            var sb = snowballs[i];
+            ctx.beginPath();
+            ctx.arc(sb.x, sb.y, sb.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#caf0f8';
+            ctx.fill();
+            ctx.strokeStyle = '#00b4d8';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        for (var i = 0; i < projectiles.length; i++) {
+            var p = projectiles[i];
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+        }
+
+        for (var i = 0; i < meteors.length; i++) {
+            var mt = meteors[i];
+            if (mt.delay > 0) continue;
+            var t = mt.elapsed / mt.duration;
+            var curX = mt.x + (mt.targetX - mt.x) * t;
+            var curY = mt.y + (mt.targetY - mt.y) * t;
+
+            ctx.beginPath();
+            ctx.arc(mt.targetX, mt.targetY, mt.radius * t, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 209, 102, 0.22)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 195, 0, 0.75)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(255, 224, 102, 0.55)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(mt.x, mt.y);
+            ctx.lineTo(curX, curY);
+            ctx.stroke();
+
+            ctx.font = '24px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('☀️', curX, curY);
+        }
+
+        for (var i = 0; i < lightningEffects.length; i++) {
+            var le = lightningEffects[i];
+            ctx.strokeStyle = '#ffb703';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(le.x + (Math.random() - 0.5) * 20, le.y - 180);
+            ctx.lineTo(le.x - 10, le.y - 90);
+            ctx.lineTo(le.x + 12, le.y - 45);
+            ctx.lineTo(le.x, le.y);
+            ctx.stroke();
+        }
+
+        ctx.textAlign = 'center';
+        for (var i = 0; i < floatingTexts.length; i++) {
+            var ft = floatingTexts[i];
+            ctx.font = 'bold ' + ft.fontSize + 'px Arial, sans-serif';
+            if (ft.fontSize > 13) {
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+                ctx.lineWidth = 3.5;
+                ctx.strokeText(ft.text, ft.x, ft.y);
+            }
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+        }
+
+        ctx.restore();
+
+        if (touchJoy.active) {
+            ctx.beginPath();
+            ctx.arc(touchJoy.startX, touchJoy.startY, 40, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(touchJoy.currX, touchJoy.currY, 18, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.fill();
+        }
+    }
+
+    function endGame() {
+        gameState = 'GAMEOVER';
+        touchJoy.active = false;
+        if (netMode === 'HOST') {
+            sendNetMessage({ type: 'gameover_sync', time: survivalTime, kills: kills, lvl: player.level });
+        }
+        document.getElementById('final-time').textContent = timerValEl.textContent;
+        document.getElementById('final-kills').textContent = kills;
+        document.getElementById('final-lvl').textContent = player.level;
+        gameoverScreen.classList.remove('hidden');
+    }
+
+    window.addEventListener('keydown', function(e) {
+        keys[e.code] = true;
+    });
+    window.addEventListener('keyup', function(e) {
+        keys[e.code] = false;
+    });
+
+    canvas.addEventListener('touchstart', function(e) {
+        if (gameState === 'PLAYING' && e.touches && e.touches[0]) {
+            touchJoy.active = true;
+            touchJoy.startX = e.touches[0].clientX;
+            touchJoy.startY = e.touches[0].clientY;
+            touchJoy.currX = touchJoy.startX;
+            touchJoy.currY = touchJoy.startY;
+        }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', function(e) {
+        if (touchJoy.active && e.touches && e.touches[0]) {
+            touchJoy.currX = e.touches[0].clientX;
+            touchJoy.currY = e.touches[0].clientY;
+        }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', function() {
+        touchJoy.active = false;
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+</script>
+</body>
+</html>
